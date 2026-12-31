@@ -255,6 +255,9 @@
                 <main id="wrap" class="container py-5">
     <h1>ChainVault privacy</h1>
     <p class="lead">The registry calculates SHA-256 on your device. It does not send the selected document or filename to a server.</p>
+    <h2>Shared registry</h2>
+    <p>The server receives the fingerprint for verification. Issuing saves the fingerprint, issuer name, type, dates, optional CID and subsequent revocation history in SQLite. Anyone with the fingerprint can see that record and its revocation reason. Only the issuer can view its account history. Do not include private details.</p>
+    <p>Signing in sets an HTTP-only session cookie for up to eight hours. Signing out invalidates the session. The operator manages retention of records and database backups. Contact the registry operator with questions about their deployment.</p>
     <h2>Browser demo</h2>
     <p>Your browser stores fingerprints, document types, expiry dates, optional CIDs and any revocation details in IndexedDB. Other users of the same browser profile can view and change those records. Clear this site's storage to erase them. There is no server backup.</p>
     <h2>Wallet registry</h2>

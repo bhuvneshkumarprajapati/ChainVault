@@ -1,30 +1,22 @@
 # ChainVault project status
 
-**Ready for a local demonstration and testnet evaluation.** The browser registry works without a wallet. The Solidity backend has been exercised on a local Ethereum chain. No public production deployment or security audit has been completed.
+**The full-stack app is implemented and tested locally.** Run the Node.js server for shared verification. The public Odoo URL still shows the original interface. No public backend or public blockchain deployment has been made.
 
-| Component | State | Evidence and limits |
+| Component | Status | What was verified |
 | --- | --- | --- |
-| Verify | Working | Local SHA-256, optional expected hash, PDF metadata hints, registry status and expiry |
-| Issue | Working | File fingerprint, type, optional expiry and CID, duplicate protection, downloadable QR receipt |
-| Audit and revoke | Working | Newest-first records, exact hash search, timestamps, permanent status and reason |
-| Browser storage | Working | IndexedDB transactions with duplicate checks across tabs. No cross-device sync |
-| Solidity registry | Tested locally | Anvil deployment, issuer-only writes, guest reads, time-based expiry, revocation events and bounded paging |
-| Wallet interface | Tested with a local RPC bridge | Deployment, connecting by address, contract code validation and transaction confirmation. Live wallet extensions and remote testnets remain unverified |
-| Offline build | Tested | Self-contained HTML and embedded sample PDF. Local storage permissions depend on the browser |
-| Odoo | Separate live design | The original service still hosts the contact form, login and search. Check the recipient domain on the Odoo form before relying on email delivery |
-| Hosting | Pending | GitHub stores the code. The Odoo live demo link shows the earlier design. The new registry has no production URL |
+| Shared backend | Working | Node HTTP API, persistent SQLite, restart and backup recovery |
+| Sign-in | Working | Operator-created issuer keys, eight-hour sessions, logout, rotation and failed-login limits |
+| Document workflow | Working | SHA-256 in the browser, public lookup, duplicate protection, expiry and issuer-only revocation |
+| Receipts | Working | PNG and QR generation, lookup in another browser profile, recheck after revocation |
+| Audit log | Working | Issuer-specific records, fingerprint search and JSON event export |
+| Browser demo | Working | Offline build and browser-local transactions |
+| Blockchain | Tested locally | Solidity deployment, wallet adapter, reads and issuer permissions on Anvil |
+| Live hosting | Pending | Same-origin HTTPS service and a persistent database volume are required for access from other devices |
 
-## Verification
+## Checks
 
-- Node tests include file handling, status logic and a real contract deployed to ephemeral Anvil. The runner reports 10 passing tests including the parent suite.
-- Seven Playwright scenarios cover the browser workflow at 390 px and 1366 px, validation and expiry, the wallet flow, the self-contained build, mobile navigation and concurrent issuance. Tests decode the downloaded QR and reopen the record after revocation.
-- Dependency checks use npm audit. A clean result does not certify the application or contract.
+Node tests cover file handling, Ethereum contract rules, the REST API, issuer isolation, credential management, expiration and SQLite recovery. Playwright scenarios cover mobile and desktop workflows, QR decoding, a separate verifier profile, server outages, the offline build, navigation and concurrent issuance. See [setup and test commands](README.md) and [backend operations](docs/backend.md).
 
-## Before use with real documents
+The shared registry, browser storage and blockchain are separate. The backend uses a centrally administered database. A fingerprint match alone does not establish authorship. No independent security audit, real-wallet remote testnet run or public deployment has been completed.
 
-1. Establish the issuing institution, who controls its wallet, how to recover from key loss, and how verifiers learn the trusted registry address.
-2. Review metadata privacy, contract security and operational procedures. No personally identifying document data should be put on-chain.
-3. Test with an actual wallet on the chosen testnet. Publish the approved application over HTTPS and independently distribute the chain ID, registry address and issuer identity.
-4. Verify the Odoo contact destination and delivery separately. The static client does not administer Odoo.
-
-The original design also mentions image forensics, automatic IPFS pinning, decentralized identities, third-party indexing and enterprise APIs. These are outside the implemented registry. PDF hints are informational, and the audit list reads the contract directly.
+The original Odoo service still handles its own contact form, sign-in and search. Validate the contact recipient before relying on email delivery. The archived design also describes image forensics, automatic IPFS pinning and decentralized identities. These are outside this implementation. PDF hints are informational.

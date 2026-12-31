@@ -29,9 +29,18 @@
       <h1 id="title">Verify a document</h1>
       <p id="subtitle">Check a file against the registry or compare it with a trusted fingerprint.</p>
     </div>
-    <a class="external" href="https://chainvault.odoo.com/" target="_blank" rel="noopener noreferrer">Odoo live demo <i data-icon="external"></i></a>
+    <div id="account" class="row" hidden>
+      <span id="signedIn" class="mono"></span>
+      <button class="outline" id="authButton">Issuer sign in</button>
+    </div>
+    <a id="odooLink" class="external" href="https://chainvault.odoo.com/" target="_blank" rel="noopener noreferrer">Odoo live demo <i data-icon="external"></i></a>
   </div>
   <p id="notice" role="alert" hidden></p>
+  <section class="card" hidden id="access">
+    <h2>Issuer access</h2>
+    <p>Sign in to register documents and see your audit log. Anyone with a fingerprint can verify a record without signing in.</p>
+    <button id="accessLogin" class="primary">Sign in as issuer</button>
+  </section>
   <div class="workspace" id="workspace">
     <form class="card" id="work">
       <h2>Document</h2>
@@ -86,24 +95,41 @@
       <input type="search" aria-label="Search fingerprint" id="query" placeholder="Find a full SHA-256 fingerprint">
       <button class="primary">Search</button><button class="outline" id="reset" type="button">Reset</button>
     </form>
+    <div class="row" id="historyTools" hidden>
+      <span class="small">Only records issued by your account appear here.</span>
+      <button id="exportHistory">Download event history</button>
+    </div>
     <div id="records" aria-live="polite"></div>
     <div class="row pager"><span id="count"></span><button class="outline" id="prev">Previous</button><button class="outline" id="next">Next</button></div>
   </section>
   <section class="help">
     <details><summary>How does verification work?</summary><p>ChainVault calculates a SHA-256 fingerprint in your browser. A match means the bytes agree with the supplied hash. A registry lookup checks the record’s status at the time shown. Always confirm the issuer and registry address independently. A hash alone cannot establish authorship or prove fraud.</p></details>
-    <details><summary>How can I try the full workflow?</summary><p>Download the sample PDF, open Issue and select it. Save the receipt, return to Verify and select the same PDF. Open its entry in Audit log to revoke it. Browser demo data stays in this browser profile on this site until you clear site data. Use the registry selector above to connect a testnet wallet.</p></details>
-    <details id="privacy"><summary>What information is shared?</summary><p>In browser demo mode the fingerprint, type, expiry, optional CID and revocation history stay in IndexedDB. In wallet mode, lookups send fingerprints to the wallet’s RPC provider. Issuing or revoking publishes metadata and wallet addresses on the selected chain. QR receipts also disclose the fingerprint. Never include confidential details.</p></details>
+    <details><summary>How can I try the full workflow?</summary><p>In the shared registry, sign in as an issuer first. You can also choose Browser demo from the registry menu to practice without an account. Download the sample PDF, open Issue and select it. Save the receipt, return to Verify and select the same PDF. Open its entry in Audit log to revoke it. Browser demo data stays in this browser profile on this site until you clear site data. Use the registry selector above to connect a testnet wallet.</p></details>
+    <details id="privacy"><summary>What information is shared?</summary><p>In the shared registry, verifying sends the fingerprint to this server. Anyone with the fingerprint can see the record, including issuer, public metadata and revocation reason. In browser demo mode the fingerprint, type, expiry, optional CID and revocation history stay in IndexedDB. In wallet mode, lookups send fingerprints to the wallet’s RPC provider. Issuing or revoking publishes metadata and wallet addresses on the selected chain. QR receipts also disclose the fingerprint. Never include confidential details.</p></details>
   </section>
 </main>
-<footer class="container row"><span>ChainVault</span><a href="odoo.html">Original UI</a><a href="privacy.html">Privacy</a><a href="contactus.html">Contact</a><a href="https://github.com/bhuvneshkumarprajapati/ChainVault">GitHub ↗</a></footer>
+<footer class="container row"><span>ChainVault</span><a href="https://chainvault.odoo.com/">Odoo live demo</a><a href="odoo.html">Original UI</a><a href="privacy.html">Privacy</a><a href="contactus.html">Contact</a><a href="https://github.com/bhuvneshkumarprajapati/ChainVault">GitHub ↗</a></footer>
+<dialog id="signin" aria-labelledby="signinTitle">
+  <button class="close" aria-label="Close" type="button">×</button>
+  <h2 id="signinTitle">Issuer sign in</h2>
+  <p>Use the credentials provided by your registry administrator. Your session lasts up to eight hours.</p>
+  <form id="signinForm" method="dialog">
+    <label>Issuer name<input id="issuerName" autocomplete="username" maxlength="32" required></label>
+    <label>Private issuer key<input id="issuerKey" type="password" autocomplete="current-password" maxlength="100" required></label>
+    <button class="primary full">Sign in</button>
+  </form>
+  <p role="alert" class="error"></p>
+  <details><summary>Setting up your own registry?</summary><p>Run <code>npm run issuer -- College</code> in the project folder on the server. Save the key shown in your terminal. Never share it with a verifier.</p></details>
+</dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
   <button class="close" aria-label="Close" type="button">×</button>
   <h2 id="settingsTitle">Select registry</h2>
   <p id="current" class="mono"></p>
+  <button class="outline full" id="shared" hidden>Use shared registry</button>
   <button class="outline full" id="local">Use browser demo</button>
   <hr>
   <h3>Wallet registry</h3>
-  <p>Use Sepolia, Polygon Amoy or a local development chain (31337). A reload starts a new demo session unless you open a wallet receipt. Confirm the registry address with your issuer before trusting a receipt.</p>
+  <p>Use Sepolia, Polygon Amoy or a local development chain (31337). Reopen a wallet receipt to reconnect after a reload. Confirm the registry address with your issuer before trusting a receipt.</p>
   <p id="receiptNetwork" hidden></p>
   <label>Contract address<input id="address" placeholder="0x…" spellcheck="false"></label>
   <button class="primary full" id="connect">Open registry</button>

@@ -1,0 +1,212 @@
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { RequestError, parseDigest, sessionLifetime } from './store.js'
+import { status } from '../src/model.js'
+
+const fail = (code, message) => {
+  throw new RequestError(code, message)
+}
+const types = {
+  html: 'text/html; charset=utf-8',
+  js: 'text/javascript',
+  css: 'text/css',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  woff2: 'font/woff2',
+  webp: 'image/webp',
+}
+const staticFiles = new Set([
+  'index.html',
+  'app.min.js',
+  'app.css',
+  'odoo.html',
+  'contactus.html',
+  'privacy.html',
+  'ui.js',
+  'site.css',
+])
+const apiPaths = new Map([
+  ['/api/health', 'GET'],
+  ['/api/session', 'GET'],
+  ['/api/login', 'POST'],
+  ['/api/logout', 'POST'],
+  ['/api/verify', 'POST'],
+  ['/api/records', 'POST'],
+  ['/api/revoke', 'POST'],
+  ['/api/audit', 'GET'],
+  ['/api/events', 'GET'],
+])
+
+async function readJson(req) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
+    fail(415, 'Send application/json.')
+  const bytes = []
+  let length = 0
+  for await (const part of req) {
+    length += part.length
+    if (length > 4096) fail(413, 'Request too large. Only send metadata.')
+    bytes.push(part)
+  }
+  let body
+  try {
+    body = JSON.parse(Buffer.concat(bytes).toString('utf8'))
+  } catch {
+    fail(400, 'Invalid JSON.')
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Expected a JSON object.')
+  return body
+}
+function validateFields(body, allowed) {
+  if (Object.keys(body).some((key) => !allowed.includes(key)))
+    fail(400, 'Unexpected request field.')
+}
+function number(params, key, fallback, max) {
+  const value = params.get(key)
+  if (value == null) return fallback
+  if (!/^\d+$/.test(value) || Number(value) > max || (key === 'limit' && Number(value) < 1))
+    fail(400, 'Invalid ' + key + '.')
+  return Number(value)
+}
+async function serveFile(url, res, enabled) {
+  const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
+  if (!staticFiles.has(name) && !/^assets\/[\w.-]+\.(?:svg|woff2|webp|pdf)$/.test(name))
+    fail(404, 'Not found.')
+  let content
+  try {
+    content = await readFile(new URL('../' + name, import.meta.url))
+  } catch {
+    fail(404, 'Not found.')
+  }
+  if (name === 'index.html') {
+    if (enabled)
+      content = content
+        .toString()
+        .replace('<html lang="en">', '<html lang="en" data-registry="server">')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:",
+    )
+  }
+  res.setHeader('Content-Type', types[name.split('.').pop()])
+  res.end(content)
+}
+
+// The API and the workspace share an origin. No CORS, forwarded-host trust,
+// or public directory serves the SQLite file, backups, sources or secrets.
+export function createApp({ store, origin }) {
+  const allowed = new URL(origin)
+  const secure = allowed.protocol === 'https:'
+  if (
+    !secure &&
+    !(allowed.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(allowed.hostname))
+  )
+    throw Error('Use an HTTPS public origin or an HTTP loopback origin.')
+  const cookieName = secure ? '__Host-cvsession' : 'cvsession'
+  const attempts = new Map()
+  function throttle(req) {
+    const at = store.clock()
+    for (const [key, bucket] of attempts) if (bucket.until <= at) attempts.delete(key)
+    const key = req.socket.remoteAddress
+    const bucket = attempts.get(key) || { n: 0, until: at + 60 }
+    if (bucket.n >= 12 || attempts.size >= 10000)
+      fail(429, 'Too many sign-in attempts. Wait one minute.')
+    bucket.n++
+    attempts.set(key, bucket)
+  }
+  return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('X-Frame-Options', 'DENY')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    function send(body, code = 200) {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ ...body, time: store?.clock() }))
+    }
+    function cookie(value) {
+      res.setHeader(
+        'Set-Cookie',
+        cookieName +
+          '=' +
+          value +
+          '; Max-Age=' +
+          (value ? sessionLifetime : 0) +
+          '; Path=/; HttpOnly; SameSite=Strict' +
+          (secure ? '; Secure' : ''),
+      )
+    }
+    try {
+      if (req.headers.host !== allowed.host || !req.url.startsWith('/') || req.url.startsWith('//'))
+        fail(403, 'Unexpected host.')
+      const url = new URL(req.url, allowed)
+      const path = url.pathname
+      if (!path.startsWith('/api/')) {
+        if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'Method not allowed.')
+        return await serveFile(url, res, !!store)
+      }
+      if (!store || !apiPaths.has(path)) fail(404, 'Unknown endpoint.')
+      if (req.method !== apiPaths.get(path)) fail(405, 'Method not allowed.')
+      if (
+        (req.headers.origin && req.headers.origin !== allowed.origin) ||
+        req.headers['sec-fetch-site'] === 'cross-site'
+      )
+        fail(403, 'Unexpected origin.')
+      if (path === '/api/health') {
+        store.db.prepare('SELECT 1 FROM issuers LIMIT 1').get()
+        return send({ ok: true })
+      }
+      if (req.method === 'POST' && req.headers['x-chainvault'] !== '1')
+        fail(403, 'Missing request header.')
+      const secret = req.headers.cookie
+        ?.split(/;\s*/)
+        .find((v) => v.startsWith(cookieName + '='))
+        ?.slice(cookieName.length + 1)
+      const body = req.method === 'POST' ? await readJson(req) : {}
+      if (path === '/api/login') {
+        throttle(req)
+        validateFields(body, ['name', 'key'])
+        if (typeof body.name !== 'string' || typeof body.key !== 'string')
+          fail(400, 'Enter issuer name and key.')
+        cookie(store.login(body.name, body.key, secret))
+        attempts.delete(req.socket.remoteAddress)
+        return send({ issuer: body.name })
+      }
+      if (path === '/api/logout') {
+        store.logout(secret)
+        cookie('')
+        return send({ issuer: null })
+      }
+      const issuer = store.session(secret)
+      if (path === '/api/session') return send({ issuer })
+      if (path === '/api/verify') {
+        validateFields(body, ['digest'])
+        const record = store.find(parseDigest(body.digest))
+        return send({ record, status: status(record, store.clock()) })
+      }
+      if (!issuer) fail(401, 'Sign in as an issuer to continue.')
+      if (req.headers['x-issuer'] !== issuer) fail(401, 'Issuer session changed. Sign in again.')
+      if (path === '/api/records') {
+        validateFields(body, ['digest', 'docType', 'expiresAt', 'cid'])
+        return send({ record: store.issue(issuer, body) }, 201)
+      }
+      if (path === '/api/revoke') {
+        validateFields(body, ['digest', 'reason'])
+        return send({ record: store.revoke(issuer, parseDigest(body.digest), body.reason) })
+      }
+      const params = url.searchParams
+      const limit = number(params, 'limit', 25, 100)
+      if (path === '/api/audit') {
+        const digest = params.has('digest') ? parseDigest(params.get('digest')) : ''
+        return send(store.page(issuer, number(params, 'offset', 0, 1000000000), limit, digest))
+      }
+      return send({
+        events: store.events(issuer, number(params, 'after', 0, Number.MAX_SAFE_INTEGER), limit),
+      })
+    } catch (error) {
+      if (error instanceof RequestError) return send({ error: error.message }, error.code)
+      console.error('Request failed:', error.code || error.name)
+      send({ error: 'Registry unavailable. Please try again.' }, 500)
+    }
+  })
+}

@@ -8,35 +8,49 @@ The Odoo link shows the original design. The working registry runs from this rep
 
 ![ChainVault verification workspace](docs/workspace.png)
 
-## Try it in a browser
+## Run the full project
 
-Extract the ZIP and open **index.html** in a recent desktop browser. If local file storage is restricted, use the local server below. For a stable browser origin, stick to the same hostname and port.
+The **shared registry** is a Node.js API with a persistent SQLite database. It works without a wallet. The repository includes a compiled front end, so the server has no packages to install. Use [Node.js 24 LTS](https://nodejs.org/).
 
-1. Download **Sample PDF**, then select **Issue**. Choose the PDF and click **Issue record**. Leave expiry blank for this example.
-2. Save a QR receipt. Select **Verify** and choose the same PDF. You should see **Active** in the browser demo. Paste a different 64-digit fingerprint to try a mismatch.
-3. Open **Audit log**. Select the record and revoke it with a reason. Verify the file again to see **Revoked**. The same fingerprint cannot be issued again in that registry.
-4. Use your own PDF, DOCX or PNG up to 25 MB. Inspect any PDF metadata hints separately. Metadata can be edited and is never used to determine validity.
+### Windows
 
-A hash lookup alone does not check a file. A matching hash establishes byte equality with the expected digest. An unregistered file is not necessarily a forgery. Verify the issuer independently.
+1. Extract the project ZIP to a writable folder. Open **Start-ChainVault.cmd**.
+2. On the first run, save the issuer name **College** and the private key shown once in the terminal. Press a key to continue. Keep this terminal open.
+3. Open **http://127.0.0.1:3100** and select **Issuer sign in**. Use the saved name and key. You can verify without signing in.
 
-## Run locally
+### Terminal
 
-Use Node.js 22 or newer. Run commands in this project directory. A compiled browser bundle is included, so serving it requires no dependency installation.
+Alternatively, run these commands from the project folder. In Windows PowerShell, use `npm.cmd` if script execution is restricted.
 
 ```sh
+npm run issuer -- College
 npm start
 ```
 
-Open **http://127.0.0.1:8099**. For a different port in PowerShell, set `$env:PORT = "8100"` before starting. The development server binds to loopback. The workspace can also be served from a static HTTPS host, including a subdirectory.
+Run the first command once per new issuer. On subsequent starts use only `npm start`. Use the exact URL printed by the server. To replace a lost key run `npm run rotate -- College` on the server. Rotation signs out that issuer's existing sessions. Never paste your key into an issue or chat.
+
+[Backend API, storage, backup and deployment guide](docs/backend.md) · [Project status](STATUS.md)
+
+## Try a complete workflow
+
+1. Sign in, download **Sample PDF**, select **Issue** and choose the PDF. Leave expiry blank for this example. Click **Issue record**.
+2. Save a QR receipt or copy the lookup link. Open that link in a private window. Check the issuer name, then choose the same PDF and select **Verify document** to compare it with the receipt.
+3. In the issuer window, open **Audit log** and select the entry. Revoke it with a reason. Reload the verifier window to see **Revoked**. Choose **Download event history** in the issuer's audit log for a JSON export.
+4. Each fingerprint can be issued only once per registry. For another test use a different PDF, DOCX or PNG up to 25 MB. Metadata hints are informational.
+
+A receipt alone does not check the file. A matching hash establishes byte equality with the expected digest. An unregistered file is not necessarily a forgery. Verify the issuer independently.
 
 ## Choose a registry
 
-| Mode | Storage | Who can write | What a receipt does |
+| Mode | Storage | Who can write | How to verify |
 | --- | --- | --- | --- |
-| Browser demo | IndexedDB on this site and browser profile | Anyone using that profile | Looks up a local record on the originating profile |
-| Wallet registry | One DocumentRegistry contract per issuing wallet deployment | Only its deploying wallet | Opens a hash lookup scoped to the network and contract |
+| Shared registry | SQLite on the server | Signed-in issuers can create records and revoke their own | Open the lookup link on a device that can reach the same server |
+| Browser demo | IndexedDB on this site and browser profile | Anyone using that profile | Look up a record on the originating profile |
+| Wallet registry | One DocumentRegistry contract per issuing wallet deployment | Only its deploying wallet | Open a hash lookup scoped to the network and contract |
 
-A QR exported from a local file contains only the fingerprint to avoid disclosing your filesystem path. For a hosted page the QR links to that site. A loopback URL works only on the machine running the server. A receipt image is a lookup aid, not a signed credential. Check current status each time.
+These registries are independent. Records do not sync across modes. The selector lets you switch between them. Opening **index.html** directly or using `npm run demo` at http://127.0.0.1:8099 starts the browser demo without the shared API. Use `npm start` for the backend.
+
+A QR exported from a local file contains only the fingerprint to avoid disclosing your filesystem path. A hosted QR points to the same site. A loopback URL works only on the machine running the server. For use from other devices, host the Node server over HTTPS and generate receipts at that public address. A receipt image is a lookup aid, not a signed credential.
 
 ### Test network
 
@@ -69,6 +83,9 @@ npm audit
 
 The build compiles Solidity with solc-js and bundles the client with esbuild. It writes `app.min.js` and a self-contained `.artifacts/ChainVault.html` with embedded assets. Rebuild after source changes. The UI tests start their own local servers and use an ephemeral Anvil chain. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
+- [server/http.js](server/http.js) serves the same-origin web app and JSON API.
+- [server/store.js](server/store.js) manages SQLite, sessions, records and events.
+- [src/shared.js](src/shared.js) connects the UI to the shared registry.
 - [src/model.js](src/model.js) handles file hashing, PDF hints, field validation and status rules.
 - [src/registry.js](src/registry.js) provides transactional browser storage and an ethers wallet adapter.
 - [src/app.js](src/app.js) handles the three views, file selection and registry actions.
@@ -77,6 +94,8 @@ The build compiles Solidity with solc-js and bundles the client with esbuild. It
 - [odoo.html](odoo.html) preserves the original design as a labeled archive. Its sample contract and marketing descriptions are historical.
 
 ## Privacy
+
+In the shared registry, anyone with a fingerprint can retrieve its issuer, dates, document type, optional CID and revocation details. Private audit listings require an issuer session. Keep sensitive data out of metadata, receipts and reasons. Operators control the SQLite database and its backups.
 
 Browser demo records remain in the current profile until site data is cleared. Browser storage can be edited or lost. Wallet lookups disclose fingerprints to the RPC provider. Issuing or revoking on a network publishes hashes, addresses, dates, document types, optional metadata CIDs and revocation reasons. Revocation does not erase the record. A fingerprint can identify a known file. Avoid sensitive data. ChainVault does not upload or pin IPFS content.
 

@@ -1,3 +1,4 @@
+import { sharedRegistry } from './shared.js'
 import { icon } from './icons.js'
 import { browserRegistry, walletRegistry, networks } from './registry.js'
 import { status, normalize, fingerprint } from './model.js'
@@ -28,7 +29,10 @@ function explain(error) {
     return 'The registry rejected this action. Refresh the record and check the issuing wallet.'
   return (error.shortMessage || error.message || 'Unable to complete the action.').slice(0, 260)
 }
-let registry = browserRegistry()
+const server = document.documentElement.dataset.registry === 'server' ? sharedRegistry() : null
+let registry = server || browserRegistry()
+show('shared', server)
+let locked = false
 let route,
   fileInfo,
   current,
@@ -52,6 +56,13 @@ const views = {
 }
 function scope() {
   text('networkName', registry.label)
+  show('account', server)
+  show('odooLink', !server)
+  if (server) {
+    text('signedIn', server.issuer || '')
+    text('authButton', server.issuer ? 'Sign out' : 'Issuer sign in')
+  }
+  show('historyTools', registry.shared && registry.issuer)
   text(
     'scopeCopy',
     registry.address
@@ -71,6 +82,17 @@ function scope() {
         ? 'Only the wallet that deployed this registry can issue.'
         : 'Anyone using this browser profile can change local demo records.'),
   )
+  if (registry.shared) {
+    text(
+      'scopeCopy',
+      'Shared registry · ' + location.host + ' · Only the fingerprint is sent for verification.',
+    )
+    text('current', 'Shared registry · ' + location.host)
+    text(
+      'issueHelp',
+      'The record, including your issuer name and optional CID, can be read by anyone with this fingerprint. Expiry begins at midnight UTC.',
+    )
+  }
   show('consent', !!registry.address)
   $('agree').checked = false
   $('agree').required = !!registry.address && route === 'issue'
@@ -110,7 +132,7 @@ function renderResult(hash, state, description, record, tx) {
   data.replaceChildren(element('p', description), element('code', hash))
   if (record) {
     field('Type', record.docType)
-    field('Issuer', registry.issuer)
+    field('Issuer', record.issuer || registry.issuer)
     field('Issued', date(record.issuedAt))
     field('Expires', date(record.expiresAt))
     if (record.cid) field('CID', record.cid)
@@ -131,9 +153,9 @@ function renderResult(hash, state, description, record, tx) {
   if (fileInfo?.hints.length)
     data.append(element('p', 'Metadata hints only · ' + fileInfo.hints.join(' ')))
   show('issueLink', state === 'Unregistered' && fileInfo)
-  show('revoke', state === 'Active')
+  show('revoke', state === 'Active' && (!registry.shared || registry.issuer === record?.issuer))
   show('save', state === 'Active')
-  show('share', record && registry.address && location.protocol !== 'file:')
+  show('share', record && (registry.shared || registry.address) && location.protocol !== 'file:')
   show('copy', true)
   if (matchMedia('(max-width:850px)').matches && state !== 'Preview')
     $('result').scrollIntoView({ block: 'nearest' })
@@ -196,8 +218,11 @@ function setRoute(next) {
     if (a.hash === '#' + route) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
-  show('workspace', route !== 'audit')
-  show('audit', route === 'audit')
+  locked = !!(registry.shared && !registry.issuer && route !== 'verify')
+  show('access', locked)
+  show('workspace', !locked && route !== 'audit')
+  show('audit', !locked && route === 'audit')
+  if (locked) $('records').replaceChildren()
   show('issueFields', route === 'issue')
   show('verifyFields', route === 'verify')
   $('submit').innerHTML = (route === 'issue' ? 'Issue record' : 'Verify document') + icon('arrow')
@@ -208,10 +233,13 @@ function setRoute(next) {
 
 async function list() {
   $('records').replaceChildren()
-  const item = filter ? await registry.find(filter) : null
-  const { rows, total } = filter
-    ? { rows: item ? [item] : [], total: item ? 1 : 0 }
-    : await registry.page(offset, pageSize)
+  if (locked) return
+  const item = filter && !registry.shared ? await registry.find(filter) : null
+  const { rows, total } = registry.shared
+    ? await registry.page(offset, pageSize, filter)
+    : filter
+      ? { rows: item ? [item] : [], total: item ? 1 : 0 }
+      : await registry.page(offset, pageSize)
   if (!rows.length)
     $('records').append(
       element(
@@ -263,13 +291,16 @@ async function run(task) {
   notice()
   if (modal) modal.querySelector('.error').textContent = 'Working…'
   const button = $('submit')
-  const label = button.innerHTML
   const timer = setTimeout(() => {
     button.textContent = 'Working…'
   }, 180)
   try {
     await task()
   } catch (error) {
+    if (error.sessionExpired) {
+      modal?.close()
+      setRoute(route)
+    }
     if (modal?.open) modal.querySelector('.error').textContent = explain(error)
     else {
       notice(explain(error))
@@ -277,7 +308,8 @@ async function run(task) {
     }
   } finally {
     clearTimeout(timer)
-    if (button.textContent === 'Working…') button.innerHTML = label
+    if (button.textContent === 'Working…')
+      button.innerHTML = (route === 'issue' ? 'Issue record' : 'Verify document') + icon('arrow')
     for (const part of parts) part.inert = false
     busy = false
     if (hash !== location.hash && location.hash !== '#' + route) navigate()
@@ -433,6 +465,46 @@ function settings() {
   dialog('settings')
 }
 $('network').onclick = settings
+$('shared').onclick = () =>
+  run(async () => {
+    await server.refresh()
+    await switchTo(server)
+  })
+$('signin').onclose = () => {
+  $('issuerKey').value = ''
+}
+$('accessLogin').onclick = () => dialog('signin')
+$('authButton').onclick = () => {
+  if (!server.issuer) return dialog('signin')
+  run(async () => {
+    await server.logout()
+    clearFile()
+    $('work').reset()
+    $('records').replaceChildren()
+    $('data').replaceChildren()
+    $('reason').value = ''
+    $('query').value = filter = ''
+    offset = 0
+    setRoute(route)
+    if (route === 'audit') await list()
+    notice('Signed out of the shared registry.')
+  })
+}
+$('signinForm').onsubmit = (event) => {
+  event.preventDefault()
+  run(async () => {
+    const key = $('issuerKey').value.trim()
+    $('issuerKey').value = ''
+    await server.login($('issuerName').value.trim(), key)
+    $('signin').close()
+    const digest = registry.shared && current?.digest
+    if (digest) {
+      scope()
+      await lookup(digest)
+    } else await switchTo(server)
+  })
+}
+$('exportHistory').onclick = () => run(() => server.exportHistory())
 async function switchTo(next) {
   registry = next
   $('settings').close()
@@ -490,7 +562,12 @@ function navigate() {
     clearFile()
     const digest = normalize(hash || '')
     $('expected').value = digest
-    if (network === 'demo') {
+    if (network === 'server') {
+      if (!server) throw Error('Open the original shared registry URL to verify this receipt.')
+      registry = server
+      scope()
+      await lookup(digest)
+    } else if (network === 'demo') {
       registry = browserRegistry()
       scope()
       await lookup(digest)
@@ -505,5 +582,20 @@ function navigate() {
     }
   })
 }
-window.addEventListener('hashchange', navigate)
-navigate()
+async function start() {
+  let warning
+  if (server) {
+    document.body.inert = true
+    try {
+      await server.refresh()
+    } catch (error) {
+      warning = explain(error)
+    } finally {
+      document.body.inert = false
+    }
+  }
+  window.addEventListener('hashchange', navigate)
+  navigate()
+  if (warning) notice(warning)
+}
+start()

@@ -6,3 +6,8 @@ playwright-report/
 .artifacts/
 coverage/
 *.log
+data/
+*.sqlite*
+*.db
+*.db-*
+backups/

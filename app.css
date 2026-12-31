@@ -678,3 +678,53 @@ hr {
     font-size: 18px;
   }
 }
+#account {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+#signedIn {
+  color: var(--brand);
+  max-width: 180px;
+}
+#authButton {
+  white-space: nowrap;
+}
+#access p {
+  max-width: 62ch;
+  margin: 12px 0 22px;
+}
+#historyTools {
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+#historyTools span {
+  margin: 0;
+}
+#signin details {
+  margin-top: 15px;
+}
+#signin input {
+  font-family: inherit;
+}
+#signin code {
+  color: var(--brand);
+}
+html[data-registry='server'] #network {
+  padding: 9px 12px;
+}
+@media (max-width: 900px) {
+  #account {
+    justify-content: flex-start;
+  }
+  .heading {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 375px) {
+  html[data-registry='server'] #network {
+    padding: 7px;
+    font-size: 11px;
+  }
+}

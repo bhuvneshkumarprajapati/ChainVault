@@ -4,7 +4,11 @@ export function linkFor(record, registry) {
   const url = new URL(location.href)
   if (url.protocol === 'file:') return record.digest
   url.search = ''
-  const source = registry.address ? registry.chainId + '/' + registry.address : 'demo'
+  const source = registry.shared
+    ? 'server'
+    : registry.address
+      ? registry.chainId + '/' + registry.address
+      : 'demo'
   url.hash = 'proof/' + record.digest + '/' + source
   return url.href
 }
@@ -27,7 +31,11 @@ export async function download(record, registry) {
   line(116, 'ChainVault    /    Registry receipt', 'bold 40px sans-serif')
   line(
     180,
-    registry.address ? registry.label + ' test record' : 'Browser demo • local record only',
+    registry.shared
+      ? 'Shared registry • ' + location.host
+      : registry.address
+        ? registry.label + ' test record'
+        : 'Browser demo • local record only',
     'bold 27px sans-serif',
     '#6032ce',
   )
@@ -38,10 +46,11 @@ export async function download(record, registry) {
     'Expires         ' +
       (record.expiresAt ? new Date(record.expiresAt * 1000).toISOString() : 'No expiry'),
   )
-  line(388, 'Issuer          ' + registry.issuer, undefined, undefined, 740)
+  line(388, 'Issuer          ' + (record.issuer || registry.issuer), undefined, undefined, 740)
   line(
     438,
-    'Registry        ' + (registry.address || 'Originating browser profile'),
+    'Registry        ' +
+      (registry.shared ? location.host : registry.address || 'Originating browser profile'),
     undefined,
     undefined,
     740,
@@ -53,9 +62,11 @@ export async function download(record, registry) {
     704,
     location.protocol === 'file:'
       ? 'QR contains the fingerprint. Paste it in the original registry to recheck the record.'
-      : registry.address
-        ? 'Verify the contract address with the issuer. The QR opens a registry lookup.'
-        : 'The QR works only in the original browser and site with its local data intact.',
+      : registry.shared
+        ? 'Scan to check the current record. Confirm the website and issuer independently.'
+        : registry.address
+          ? 'Verify the contract address with the issuer. The QR opens a registry lookup.'
+          : 'The QR works only in the original browser and site with its local data intact.',
     '23px sans-serif',
   )
   line(
