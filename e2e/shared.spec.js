@@ -14,7 +14,7 @@ let store, server, key
 test.beforeAll(async () => {
   store = openStore(':memory:')
   key = store.provision('College')
-  server = createApp({ store, origin })
+  server = await createApp({ store, origin })
   server.listen(18180, '127.0.0.1')
   await once(server, 'listening')
 })
@@ -38,6 +38,9 @@ test('shared issuance and QR verification in a different browser profile', async
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(origin + '/#issue')
   await expect(page.locator('#access')).toBeVisible()
+  await page.click('#chainBar')
+  await expect(page.locator('#proofData')).toContainText('Chain ID 883301')
+  await page.click('#proofDialog .close')
   await signIn(page)
   const writes = []
   page.on('request', (req) => {
@@ -51,11 +54,19 @@ test('shared issuance and QR verification in a different browser profile', async
     { digest, docType: 'Certificate', expiresAt: 0, cid: '' },
     { digest },
   ])
+  await expect(page.locator('#viewProof')).toContainText('Signature verified · Block #2')
+  await page.click('#viewProof')
+  await expect(page.locator('#proofData')).toContainText('Issued · Block #2')
+  const proofDownload = page.waitForEvent('download')
+  await page.click('#downloadProof')
+  const saved = JSON.parse(readFileSync(await (await proofDownload).path(), 'utf8'))
+  expect(saved.proof.issue.transaction).toMatch(/^0x[a-f0-9]{64}$/)
+  await page.click('#proofDialog .close')
   const qr = page.waitForEvent('download')
   await page.click('#save')
   const png = PNG.sync.read(readFileSync(await (await qr).path()))
   const link = jsQR(new Uint8ClampedArray(png.data), png.width, png.height).data
-  expect(link).toBe(origin + '/#proof/' + digest + '/server')
+  expect(link).toBe(origin + '/#proof/' + digest + '/server/' + saved.proof.contract)
   await page.reload()
   await expect(page.locator('#signedIn')).toHaveText('College')
   const verifier = await browser.newPage({ viewport: { width: 390, height: 880 } })
@@ -76,6 +87,12 @@ test('shared issuance and QR verification in a different browser profile', async
   await verifier.reload()
   await expect(verifier.locator('#badge')).toHaveText('Revoked')
   await expect(verifier.locator('#data')).toContainText('Reissued')
+  await verifier.click('#viewProof')
+  await expect(verifier.locator('#proofData')).toContainText('Revoked · Block #3')
+  await expect(verifier.locator('#proofData')).toContainText(saved.proof.issue.transaction)
+  await verifier.click('#proofDialog .close')
+  await verifier.goto(origin + '/#proof/' + digest + '/server/0x' + '0'.repeat(40))
+  await expect(verifier.locator('#notice')).toContainText('different contract')
   await verifier.click('nav a[href="#audit"]')
   await expect(verifier.locator('#access')).toBeVisible()
   await verifier.close()
@@ -107,4 +124,27 @@ test('switches registries explicitly and never falls back on failed requests', a
   await page.click('#submit')
   await expect(page.locator('#notice')).toContainText('Cannot reach')
   await expect(page.locator('#badge')).toHaveText('Waiting')
+})
+
+test('the browser rejects a record with a modified issuer before displaying Active', async ({
+  page,
+}) => {
+  const hash = '0x' + 'a7'.repeat(32)
+  await page.goto(origin + '/#issue')
+  await signIn(page)
+  const result = await page.request.post(origin + '/api/records', {
+    headers: { 'X-ChainVault': '1', 'X-Issuer': 'College' },
+    data: { digest: hash, docType: 'Contract' },
+  })
+  expect(result.status()).toBe(201)
+  await page.route('**/api/verify', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.record.issuer = 'AnotherCollege'
+    await route.fulfill({ response, json })
+  })
+  await page.goto(origin + '/#proof/' + hash + '/server')
+  await expect(page.locator('#notice')).toContainText('Blockchain proof mismatch')
+  await expect(page.locator('#badge')).toHaveText('Waiting')
+  await expect(page.locator('#viewProof')).toBeHidden()
 })

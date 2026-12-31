@@ -2,7 +2,7 @@
 
 ## Starting and administering the server
 
-Use Node.js 24 LTS from the project root. The runtime uses the built-in HTTP, crypto and SQLite modules. The compiled client is included. Neither an RPC service nor an Odoo database is required.
+Use Node.js 24 LTS from the project root. The runtime uses the built-in HTTP, crypto and SQLite modules. The compiled client and local EthereumJS engine are included. Neither an RPC service nor an Odoo database is required.
 
 | Command | Effect |
 | --- | --- |
@@ -19,15 +19,18 @@ All times are Unix seconds. Each response includes the server time. Use JSON bod
 
 | Endpoint | Access | Input and result |
 | --- | --- | --- |
-| GET /api/health | Public | Database liveness and server time |
-| GET /api/session | Public | Current issuer name or null |
+| GET /api/health | Public | Database and local chain head check, block height and server time |
+| GET /api/chain | Public | Chain ID, operator and contract addresses, genesis hash, height and latest block hash |
+| GET /api/session | Public | Current issuer name or null and chain information |
 | POST /api/login | Public | Send name and key. Returns the issuer and sets a session cookie |
 | POST /api/logout | Session if present | Send an empty object. Invalidates the cookie and session |
 | POST /api/verify | Public | Send digest. Returns the matching record or null and its status |
 | POST /api/records | Issuer | Send digest and docType with optional expiresAt and cid. Returns the created record with HTTP 201 |
 | POST /api/revoke | Original issuer | Send digest and reason. Only active records can be revoked |
 | GET /api/audit | Issuer | Own documents, newest first. Optional offset, limit and exact digest |
-| GET /api/events | Issuer | Own issue and revoke events, oldest first. Optional after (exclusive event ID) and limit |
+| GET /api/events | Issuer | Own issue and revoke events with block details, oldest first. Optional after (exclusive event ID) and limit |
+
+Each returned record includes `proof.issue` and, after revocation, `proof.revoke`. See [blockchain proofs](blockchain.md) for the checks and trust model. An integrity mismatch during lookup returns HTTP 503.
 
 A digest is 64 hexadecimal SHA-256 characters with an optional 0x prefix. Document types are Certificate, Contract, Transcript, Identity document and Other. Expiry is zero for no expiry or a future Unix timestamp. CID is an optional public metadata reference. A reason is a single line up to 160 UTF-8 bytes. Pages default to 25 items and allow up to 100.
 
@@ -43,9 +46,9 @@ Valid statuses are Active, Revoked, Expired and Unregistered. All errors return 
 
 ## Storage and recovery
 
-By default the database is **data/registry.sqlite**. Each digest is unique across issuers on this server. SQLite triggers insert audit events in the same transaction as the change. The API has no edit or delete operation. An operator with filesystem access can change the database, so verify that you trust the operator. Backend records are not blockchain attestations.
+By default the database is **data/registry.sqlite**. Each digest is unique across issuers on this server. SQLite triggers insert audit events in the same transaction as the change. The API has no edit or delete operation. Each write also executes a signed transaction on the local Solidity contract. Startup replays the stored blocks and checks them against the records. A trusted operator is required because the local chain, signing key and database share one security boundary.
 
-Keep the database, WAL files and backups private. Use the backup command while the service is running. To restore, stop the service, keep the old database and its WAL files together in a separate safe directory, copy a verified backup into an empty database directory as registry.sqlite and restart. Restoring a backup also restores the issuer key hashes captured at that time. Rotate keys after a restore. Protect backups with filesystem access controls and encryption appropriate to your deployment.
+Keep the database, WAL files and backups private. They can contain the local blockchain signing key. Never use this key outside the development chain. Use the backup command while the service is running. To restore, stop the service, keep the old database and its WAL files together in a separate safe directory, copy a verified backup into an empty database directory as registry.sqlite and restart. Restoring a backup restores the issuer key hashes and local blockchain as of the snapshot. Later revocations may be missing. Reconcile recent receipts before serving verifications again. Rotate keys after a restore. Protect backups with filesystem access controls and encryption appropriate to your deployment.
 
 ## Deployment
 

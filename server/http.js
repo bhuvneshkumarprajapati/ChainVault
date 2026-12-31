@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { RequestError, parseDigest, sessionLifetime } from './store.js'
+import { openLedger } from './ledger.js'
 import { status } from '../src/model.js'
 
 const fail = (code, message) => {
@@ -27,6 +28,7 @@ const staticFiles = new Set([
 ])
 const apiPaths = new Map([
   ['/api/health', 'GET'],
+  ['/api/chain', 'GET'],
   ['/api/session', 'GET'],
   ['/api/login', 'POST'],
   ['/api/logout', 'POST'],
@@ -93,7 +95,7 @@ async function serveFile(url, res, enabled) {
 
 // The API and the workspace share an origin. No CORS, forwarded-host trust,
 // or public directory serves the SQLite file, backups, sources or secrets.
-export function createApp({ store, origin }) {
+export async function createApp({ store, origin }) {
   const allowed = new URL(origin)
   const secure = allowed.protocol === 'https:'
   if (
@@ -102,6 +104,7 @@ export function createApp({ store, origin }) {
   )
     throw Error('Use an HTTPS public origin or an HTTP loopback origin.')
   const cookieName = secure ? '__Host-cvsession' : 'cvsession'
+  const ledger = store ? await openLedger(store) : null
   const attempts = new Map()
   function throttle(req) {
     const at = store.clock()
@@ -152,10 +155,6 @@ export function createApp({ store, origin }) {
         req.headers['sec-fetch-site'] === 'cross-site'
       )
         fail(403, 'Unexpected origin.')
-      if (path === '/api/health') {
-        store.db.prepare('SELECT 1 FROM issuers LIMIT 1').get()
-        return send({ ok: true })
-      }
       if (req.method === 'POST' && req.headers['x-chainvault'] !== '1')
         fail(403, 'Missing request header.')
       const secret = req.headers.cookie
@@ -163,45 +162,58 @@ export function createApp({ store, origin }) {
         .find((v) => v.startsWith(cookieName + '='))
         ?.slice(cookieName.length + 1)
       const body = req.method === 'POST' ? await readJson(req) : {}
-      if (path === '/api/login') {
-        throttle(req)
-        validateFields(body, ['name', 'key'])
-        if (typeof body.name !== 'string' || typeof body.key !== 'string')
-          fail(400, 'Enter issuer name and key.')
-        cookie(store.login(body.name, body.key, secret))
-        attempts.delete(req.socket.remoteAddress)
-        return send({ issuer: body.name })
-      }
-      if (path === '/api/logout') {
-        store.logout(secret)
-        cookie('')
-        return send({ issuer: null })
-      }
-      const issuer = store.session(secret)
-      if (path === '/api/session') return send({ issuer })
-      if (path === '/api/verify') {
-        validateFields(body, ['digest'])
-        const record = store.find(parseDigest(body.digest))
-        return send({ record, status: status(record, store.clock()) })
-      }
-      if (!issuer) fail(401, 'Sign in as an issuer to continue.')
-      if (req.headers['x-issuer'] !== issuer) fail(401, 'Issuer session changed. Sign in again.')
-      if (path === '/api/records') {
-        validateFields(body, ['digest', 'docType', 'expiresAt', 'cid'])
-        return send({ record: store.issue(issuer, body) }, 201)
-      }
-      if (path === '/api/revoke') {
-        validateFields(body, ['digest', 'reason'])
-        return send({ record: store.revoke(issuer, parseDigest(body.digest), body.reason) })
-      }
-      const params = url.searchParams
-      const limit = number(params, 'limit', 25, 100)
-      if (path === '/api/audit') {
-        const digest = params.has('digest') ? parseDigest(params.get('digest')) : ''
-        return send(store.page(issuer, number(params, 'offset', 0, 1000000000), limit, digest))
-      }
-      return send({
-        events: store.events(issuer, number(params, 'after', 0, Number.MAX_SAFE_INTEGER), limit),
+      return await ledger.run(async () => {
+        if (path === '/api/health') return send({ ok: true, height: ledger.info().height })
+        if (path === '/api/chain') return send({ chain: ledger.info() })
+        if (path === '/api/login') {
+          throttle(req)
+          validateFields(body, ['name', 'key'])
+          if (typeof body.name !== 'string' || typeof body.key !== 'string')
+            fail(400, 'Enter issuer name and key.')
+          cookie(store.login(body.name, body.key, secret))
+          attempts.delete(req.socket.remoteAddress)
+          return send({ issuer: body.name })
+        }
+        if (path === '/api/logout') {
+          store.logout(secret)
+          cookie('')
+          return send({ issuer: null })
+        }
+        const issuer = store.session(secret)
+        if (path === '/api/session') return send({ issuer, chain: ledger.info() })
+        if (path === '/api/verify') {
+          validateFields(body, ['digest'])
+          const record = await ledger.verify(parseDigest(body.digest))
+          return send({ record, status: status(record, store.clock()) })
+        }
+        if (!issuer) fail(401, 'Sign in as an issuer to continue.')
+        if (req.headers['x-issuer'] !== issuer) fail(401, 'Issuer session changed. Sign in again.')
+        if (path === '/api/records') {
+          validateFields(body, ['digest', 'docType', 'expiresAt', 'cid'])
+          return send({ record: await ledger.write('issue', () => store.issue(issuer, body)) }, 201)
+        }
+        if (path === '/api/revoke') {
+          validateFields(body, ['digest', 'reason'])
+          return send({
+            record: await ledger.write('revoke', () =>
+              store.revoke(issuer, parseDigest(body.digest), body.reason),
+            ),
+          })
+        }
+        const params = url.searchParams
+        const limit = number(params, 'limit', 25, 100)
+        if (path === '/api/audit') {
+          const digest = params.has('digest') ? parseDigest(params.get('digest')) : ''
+          const page = store.page(issuer, number(params, 'offset', 0, 1000000000), limit, digest)
+          for (const [index, row] of page.rows.entries())
+            page.rows[index] = await ledger.verify(row.digest)
+          return send(page)
+        }
+        return send({
+          events: store
+            .events(issuer, number(params, 'after', 0, Number.MAX_SAFE_INTEGER), limit)
+            .map((event) => ({ ...event, block: ledger.eventProof(event.id) })),
+        })
       })
     } catch (error) {
       if (error instanceof RequestError) return send({ error: error.message }, error.code)

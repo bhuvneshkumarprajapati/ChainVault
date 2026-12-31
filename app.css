@@ -728,3 +728,91 @@ html[data-registry='server'] #network {
     font-size: 11px;
   }
 }
+.chainBar,
+#viewProof {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border-radius: 12px;
+  padding: 13px 17px;
+  text-align: left;
+  justify-content: flex-start;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.chainBar {
+  margin: -5px 0 18px;
+  background: #f0edff;
+  color: #5236b7;
+  border: 1px solid #ded8fa;
+}
+.chainBar:hover {
+  background: #ebe6ff;
+}
+#chainLabel {
+  font-weight: 400;
+  font-size: 13px;
+  color: #625881;
+}
+.chainAction {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+}
+#viewProof {
+  margin: 18px 0 4px;
+  background: #302c4b;
+  border: 1px solid #4c766f;
+  color: #abefd9;
+  font-size: 13px;
+}
+#viewProof:hover {
+  background: #343b52;
+}
+#viewProof i:last-child {
+  margin-left: auto;
+}
+#proofDialog {
+  width: min(94%, 560px);
+}
+#proofData {
+  background: #f7f6fc;
+  border-radius: 12px;
+  padding: 18px;
+}
+#proofData dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6c6480;
+}
+#proofData dd {
+  margin: 3px 0 13px;
+  word-break: break-all;
+}
+#proofData dd:last-child {
+  margin-bottom: 0;
+}
+#proofData h3 {
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+  padding: 14px 0 10px;
+  color: var(--brand);
+}
+@media (max-width: 680px) {
+  .chainBar {
+    padding: 12px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  #chainLabel {
+    flex-basis: 100%;
+    order: 3;
+    font-size: 12px;
+  }
+  #viewProof {
+    padding: 12px 9px;
+    gap: 5px;
+    font-size: 12px;
+  }
+}

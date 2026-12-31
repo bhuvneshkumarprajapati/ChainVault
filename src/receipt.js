@@ -5,7 +5,7 @@ export function linkFor(record, registry) {
   if (url.protocol === 'file:') return record.digest
   url.search = ''
   const source = registry.shared
-    ? 'server'
+    ? 'server/' + record.proof.contract
     : registry.address
       ? registry.chainId + '/' + registry.address
       : 'demo'
@@ -57,6 +57,13 @@ export async function download(record, registry) {
   )
   line(517, 'SHA-256', 'bold 21px sans-serif', '#6032ce')
   line(560, record.digest)
+  if (record.proof)
+    line(
+      603,
+      'Local EVM block ' + record.proof.issue.height + '   ' + record.proof.issue.transaction,
+      '19px monospace',
+      '#6032ce',
+    )
   line(653, 'Check current status before relying on this receipt.', 'bold 27px sans-serif')
   line(
     704,

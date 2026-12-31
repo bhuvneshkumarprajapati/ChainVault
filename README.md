@@ -2,7 +2,7 @@
 
 Issue a document fingerprint, check a file against a registry, and find out whether an issuer has revoked a record. ChainVault calculates SHA-256 in the browser. The document itself stays on your device.
 
-**[Download the current project](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip)** · [Original Odoo live demo](https://chainvault.odoo.com/) · [Contract](contracts/DocumentRegistry.sol) · [Project status](STATUS.md)
+**[Download the current project](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip)** · [Original Odoo live demo](https://chainvault.odoo.com/) · [Blockchain guide](docs/blockchain.md) · [Project status](STATUS.md)
 
 The Odoo link shows the original design. The working registry runs from this repository. There is no default public blockchain deployment.
 
@@ -10,12 +10,14 @@ The Odoo link shows the original design. The working registry runs from this rep
 
 ## Run the full project
 
-The **shared registry** is a Node.js API with a persistent SQLite database. It works without a wallet. The repository includes a compiled front end, so the server has no packages to install. Use [Node.js 24 LTS](https://nodejs.org/).
+Use [Node.js 24 LTS](https://nodejs.org/). The **shared registry** runs the web UI, Node.js API, SQLite database and a local Ethereum virtual machine in one process. Each successful issue or revocation produces a signed transaction on a Solidity contract. The browser checks the signature and document metadata. The repository includes both compiled bundles, so you can run this mode without installing npm packages, a wallet or an RPC service.
+
+The local chain is controlled by one server operator. Its history has no independent public consensus. For separate wallet-based testing, see [Test network](#test-network).
 
 ### Windows
 
-1. Extract the project ZIP to a writable folder. Open **Start-ChainVault.cmd**.
-2. On the first run, save the issuer name **College** and the private key shown once in the terminal. Press a key to continue. Keep this terminal open.
+1. Extract the entire ZIP to a writable folder and open **Start-ChainVault.cmd**. If you already have a registry, see [upgrading](docs/blockchain.md#upgrading) first.
+2. On the first run, save the issuer name **College** and the issuer sign-in key shown once in the terminal. Press a key to continue. Keep this terminal open.
 3. Open **http://127.0.0.1:3100** and select **Issuer sign in**. Use the saved name and key. You can verify without signing in.
 
 ### Terminal
@@ -29,14 +31,15 @@ npm start
 
 Run the first command once per new issuer. On subsequent starts use only `npm start`. Use the exact URL printed by the server. To replace a lost key run `npm run rotate -- College` on the server. Rotation signs out that issuer's existing sessions. Never paste your key into an issue or chat.
 
-[Backend API, storage, backup and deployment guide](docs/backend.md) · [Project status](STATUS.md)
+[Backend and backups](docs/backend.md) · [Blockchain proofs and offline verification](docs/blockchain.md) · [Project status](STATUS.md)
 
 ## Try a complete workflow
 
 1. Sign in, download **Sample PDF**, select **Issue** and choose the PDF. Leave expiry blank for this example. Click **Issue record**.
-2. Save a QR receipt or copy the lookup link. Open that link in a private window. Check the issuer name, then choose the same PDF and select **Verify document** to compare it with the receipt.
-3. In the issuer window, open **Audit log** and select the entry. Revoke it with a reason. Reload the verifier window to see **Revoked**. Choose **Download event history** in the issuer's audit log for a JSON export.
-4. Each fingerprint can be issued only once per registry. For another test use a different PDF, DOCX or PNG up to 25 MB. Metadata hints are informational.
+2. Select **Signature verified** to inspect the signed transaction and download the proof JSON. **View chain** shows the latest block, contract and operator.
+3. Save a QR receipt or copy the lookup link. Open that link in a private window. Check the issuer name, then choose the same PDF and select **Verify document** to compare it with the receipt.
+4. In the issuer window, open **Audit log** and select the entry. Revoke it with a reason. Reload the verifier window to see **Revoked**. Choose **Download event history** in the issuer's audit log for a JSON export.
+5. Each fingerprint can be issued only once per registry. For another test use a different PDF, DOCX or PNG up to 25 MB. Metadata hints are informational.
 
 A receipt alone does not check the file. A matching hash establishes byte equality with the expected digest. An unregistered file is not necessarily a forgery. Verify the issuer independently.
 
@@ -44,19 +47,19 @@ A receipt alone does not check the file. A matching hash establishes byte equali
 
 | Mode | Storage | Who can write | How to verify |
 | --- | --- | --- | --- |
-| Shared registry | SQLite on the server | Signed-in issuers can create records and revoke their own | Open the lookup link on a device that can reach the same server |
+| Shared registry | SQLite and a private EVM chain on the server | Signed-in issuers can create records and revoke their own | Open the lookup link on a device that can reach the same server |
 | Browser demo | IndexedDB on this site and browser profile | Anyone using that profile | Look up a record on the originating profile |
 | Wallet registry | One DocumentRegistry contract per issuing wallet deployment | Only its deploying wallet | Open a hash lookup scoped to the network and contract |
 
 These registries are independent. Records do not sync across modes. The selector lets you switch between them. Opening **index.html** directly or using `npm run demo` at http://127.0.0.1:8099 starts the browser demo without the shared API. Use `npm start` for the backend.
 
-A QR exported from a local file contains only the fingerprint to avoid disclosing your filesystem path. A hosted QR points to the same site. A loopback URL works only on the machine running the server. For use from other devices, host the Node server over HTTPS and generate receipts at that public address. A receipt image is a lookup aid, not a signed credential.
+A QR exported from a local file contains only the fingerprint to avoid disclosing your filesystem path. A hosted QR points to the same site. A loopback URL works only on the machine running the server. For use from other devices, host the Node server over HTTPS and generate receipts at that public address. Use the receipt image to look up the current record. The exported JSON contains the signed transaction data.
 
 ### Test network
 
 1. Use an injected EVM wallet on **Sepolia** (11155111), **Polygon Amoy** (80002) or **local Anvil** (31337). Use test assets only.
-2. Select **Browser demo** in the top bar. Enter a trusted contract address and click **Open registry**. For a new test registry, expand **Deploy a new registry**, choose **Deploy with wallet** and review the transaction in your wallet.
-3. Save the chain ID, contract address and issuer address. Reloading normally starts in browser mode. Reconnect with the saved address or reopen a receipt. No private key belongs in this project.
+2. Open the registry selector in the top bar. Enter a trusted contract address and click **Open registry**. For a new test registry, expand **Deploy a new registry**, choose **Deploy with wallet** and review the transaction in your wallet.
+3. Save the chain ID, contract address and issuer address. Reloading starts in the default mode for the site. Reconnect with the saved address or reopen a receipt. No private key belongs in this project.
 4. Issue and revoke using the deploying wallet. Each write requires a transaction. Lookups and the paginated audit log use the wallet RPC provider without signing. Expiry uses the latest block timestamp, with the expiry date beginning at midnight UTC.
 
 ChainVault checks the deployed runtime against the exact compiled contract. A matching runtime does not certify the identity of the owner. Confirm the chain, contract address and issuer wallet using an independent trusted channel. An issuer that loses the deploying key cannot revoke records. Mainnet networks are disabled.
@@ -81,10 +84,13 @@ npm run test:ui
 npm audit
 ```
 
-The build compiles Solidity with solc-js and bundles the client with esbuild. It writes `app.min.js` and a self-contained `.artifacts/ChainVault.html` with embedded assets. Rebuild after source changes. The UI tests start their own local servers and use an ephemeral Anvil chain. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The build compiles both Solidity contracts with solc-js and bundles the client and local chain with esbuild. It writes `app.min.js`, `server/evm.cjs` and a browser-only `.artifacts/ChainVault.html` with embedded assets. Rebuild after source changes. The UI tests start their own local servers and use an ephemeral Anvil chain. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
 - [server/http.js](server/http.js) serves the same-origin web app and JSON API.
 - [server/store.js](server/store.js) manages SQLite, sessions, records and events.
+- [server/ledger.js](server/ledger.js) commits and replays the signed chain alongside SQLite records.
+- [server/engine.js](server/engine.js) runs [RegistryProofs.sol](contracts/RegistryProofs.sol) with EthereumJS.
+- [src/proof.js](src/proof.js) checks the signed transaction data in the browser and the offline verifier.
 - [src/shared.js](src/shared.js) connects the UI to the shared registry.
 - [src/model.js](src/model.js) handles file hashing, PDF hints, field validation and status rules.
 - [src/registry.js](src/registry.js) provides transactional browser storage and an ethers wallet adapter.
@@ -95,7 +101,7 @@ The build compiles Solidity with solc-js and bundles the client with esbuild. It
 
 ## Privacy
 
-In the shared registry, anyone with a fingerprint can retrieve its issuer, dates, document type, optional CID and revocation details. Private audit listings require an issuer session. Keep sensitive data out of metadata, receipts and reasons. Operators control the SQLite database and its backups.
+In the shared registry, anyone with a fingerprint can retrieve its issuer, dates, document type, optional CID and revocation details. Private audit listings require an issuer session. Keep sensitive data out of metadata, receipts and reasons. Operators control the database, local chain and backups. The database contains the local signing key. Keep it private.
 
 Browser demo records remain in the current profile until site data is cleared. Browser storage can be edited or lost. Wallet lookups disclose fingerprints to the RPC provider. Issuing or revoking on a network publishes hashes, addresses, dates, document types, optional metadata CIDs and revocation reasons. Revocation does not erase the record. A fingerprint can identify a known file. Avoid sensitive data. ChainVault does not upload or pin IPFS content.
 

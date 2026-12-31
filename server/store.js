@@ -72,6 +72,7 @@ export function openStore(file = process.env.CHAINVAULT_DB || 'data/registry.sql
   const get = (sql, ...params) => db.prepare(sql).get(...params)
   const run = (sql, ...params) => db.prepare(sql).run(...params)
   function transaction(fn) {
+    if (db.isTransaction) return fn() // Ledger writes already hold an outer transaction.
     db.exec('BEGIN IMMEDIATE')
     try {
       const value = fn()

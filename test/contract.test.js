@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { JsonRpcProvider, ContractFactory, ZeroHash } from 'ethers'
 import artifact from '../.artifacts/registry.json' with { type: 'json' }
+import proofs from '../.artifacts/proofs.json' with { type: 'json' }
 import { status } from '../src/model.js'
 
 test('DocumentRegistry on an ephemeral Anvil chain', async (t) => {
@@ -110,4 +111,42 @@ test('DocumentRegistry on an ephemeral Anvil chain', async (t) => {
       (err) => registry.interface.parseError(err.data)?.name === 'InvalidInput',
     )
   })
+
+  await t.test(
+    'proof contract enforces operator permissions and single issuance and revocation on Anvil',
+    async () => {
+      const anchor = await new ContractFactory(proofs.abi, proofs.bytecode, issuer).deploy()
+      await anchor.waitForDeployment()
+      const visitor = anchor.connect(guest)
+      await assert.rejects(
+        visitor.issue(digest, second),
+        (err) => anchor.interface.parseError(err.data)?.name === 'NotOperator',
+      )
+      await assert.rejects(
+        anchor.issue(digest, ZeroHash),
+        (err) => anchor.interface.parseError(err.data)?.name === 'InvalidCommitment',
+      )
+      await assert.rejects(
+        anchor.revoke(digest, second),
+        (err) => anchor.interface.parseError(err.data)?.name === 'NotActive',
+      )
+      const issue = await (await anchor.issue(digest, second)).wait()
+      await assert.rejects(
+        anchor.issue(digest, second),
+        (err) => anchor.interface.parseError(err.data)?.name === 'AlreadyIssued',
+      )
+      await assert.rejects(
+        visitor.revoke(digest, second),
+        (err) => anchor.interface.parseError(err.data)?.name === 'NotOperator',
+      )
+      const revoke = await (await anchor.revoke(digest, second)).wait()
+      const record = await visitor.proofs(digest)
+      assert.equal(record.issueBlock, BigInt(issue.blockNumber))
+      assert.equal(record.revokeBlock, BigInt(revoke.blockNumber))
+      await assert.rejects(
+        anchor.revoke(digest, second),
+        (err) => anchor.interface.parseError(err.data)?.name === 'NotActive',
+      )
+    },
+  )
 })

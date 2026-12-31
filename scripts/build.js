@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import solc from 'solc'
 import { build } from 'esbuild'
 
@@ -29,12 +29,84 @@ writeFileSync(
     runtime: '0x' + evm.deployedBytecode.object,
   }),
 )
+// Compile the local operator contract separately to keep the original wallet
+// registry metadata and runtime stable for previously deployed versions.
+const proofFile = 'RegistryProofs.sol'
+const proofOutput = JSON.parse(
+  solc.compile(
+    JSON.stringify({
+      ...input,
+      sources: { [proofFile]: { content: readFileSync('contracts/' + proofFile, 'utf8') } },
+    }),
+  ),
+)
+for (const message of proofOutput.errors || []) {
+  if (message.severity === 'error') throw Error(message.formattedMessage)
+}
+const proof = proofOutput.contracts[proofFile].RegistryProofs
+writeFileSync(
+  '.artifacts/proofs.json',
+  JSON.stringify({
+    abi: proof.abi,
+    bytecode: '0x' + proof.evm.bytecode.object,
+    runtime: '0x' + proof.evm.deployedBytecode.object,
+  }),
+)
+const engineBuild = await build({
+  metafile: true,
+  entryPoints: ['server/engine.js'],
+  outfile: 'server/evm.cjs',
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  bundle: true,
+  minify: true,
+  legalComments: 'eof',
+  logLevel: 'info',
+})
+
+// Include licenses of all bundled runtime packages, including nested versions.
+const dirs = new Set(
+  Object.keys(Object.values(engineBuild.metafile.outputs)[0].inputs)
+    .map((path) => path.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0])
+    .filter(Boolean),
+)
+const noticesByText = new Map()
+for (const dir of [...dirs].sort()) {
+  const filename = readdirSync(dir).find((name) => /^(license|licence|copying)(\.|$)/i.test(name))
+  if (!filename) throw Error('Missing license in ' + dir)
+  const license = readFileSync(dir + '/' + filename, 'utf8')
+    .replaceAll('\r', '')
+    .replace(/[ \t]+$/gm, '')
+    .trim()
+  const name = dir.split('node_modules/').at(-1)
+  if (!noticesByText.has(license)) noticesByText.set(license, new Set())
+  noticesByText.get(license).add(name)
+}
+const engineNotices = [...noticesByText]
+  .map(([license, names]) => [...names].join(', ') + '\n' + license)
+  .join('\n\n')
+writeFileSync(
+  'server/evm.cjs',
+  '/* Third-party notices\n' + engineNotices.replaceAll('*/', '* /') + '\n*/\n',
+  { flag: 'a' },
+)
+
 const notices = [
-  'ethers/LICENSE.md', '@adraffy/ens-normalize/LICENSE', '@noble/curves/LICENSE',
-  '@noble/hashes/LICENSE', 'aes-js/LICENSE.txt', 'tslib/LICENSE.txt', 'qrcode/license',
+  'ethers/LICENSE.md',
+  '@adraffy/ens-normalize/LICENSE',
+  '@noble/curves/LICENSE',
+  '@noble/hashes/LICENSE',
+  'aes-js/LICENSE.txt',
+  'tslib/LICENSE.txt',
+  'qrcode/license',
   'dijkstrajs/LICENSE.md',
-].map(path => path + '\n' + readFileSync('node_modules/' + path, 'utf8').trim())
-  .join('\n\n').replaceAll('*/', '* /').replace(/[ \t]+$/gm, '').replaceAll('\r', '')
+]
+  .map((path) => path + '\n' + readFileSync('node_modules/' + path, 'utf8').trim())
+  .join('\n\n')
+  .replaceAll('*/', '* /')
+  .replace(/[ \t]+$/gm, '')
+  .replaceAll('\r', '')
 
 await build({
   footer: { js: '/* Third-party notices\n' + notices + '\n*/' },

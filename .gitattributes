@@ -3,5 +3,6 @@
 *.png binary
 *.webp binary
 *.woff2 binary
-app.min.js linguist-generated=true
+app.min.js linguist-generated=true -diff
 *.cmd text eol=crlf
+server/evm.cjs linguist-generated=true -diff

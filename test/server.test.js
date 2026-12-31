@@ -16,7 +16,7 @@ async function fixture(t) {
     origin = 'http://127.0.0.1:' + port
   let now = 1800000000
   const store = openStore(':memory:', () => now)
-  const server = createApp({ store, origin })
+  const server = await createApp({ store, origin })
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => {

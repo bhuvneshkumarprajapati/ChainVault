@@ -10,7 +10,7 @@ if (host !== '127.0.0.1' && !origin.startsWith('https://'))
 if (new URL(origin).origin !== origin)
   throw Error('PUBLIC_ORIGIN must be a complete origin without a trailing slash or path.')
 const store = openStore()
-const server = createApp({ store, origin })
+const server = await createApp({ store, origin })
 server.listen(port, host, () => {
   console.log('ChainVault shared registry at', origin)
   if (!store.db.prepare('SELECT 1 FROM issuers LIMIT 1').get())

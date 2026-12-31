@@ -54,7 +54,13 @@ const views = {
     'Review issued documents and open a record to check its status or revoke it.',
   ],
 }
+function showChain() {
+  const chain = registry.shared && registry.chain
+  show('chainBar', chain)
+  if (chain) text('chainLabel', 'Chain ID ' + chain.chainId + ' · ' + short(chain.contract))
+}
 function scope() {
+  showChain()
   text('networkName', registry.label)
   show('account', server)
   show('odooLink', !server)
@@ -149,6 +155,11 @@ function renderResult(hash, state, description, record, tx) {
       data.append(link)
     }
     if (tx) field('Transaction', tx)
+  }
+  show('viewProof', record?.proof)
+  if (record?.proof) {
+    const last = record.proof.revoke || record.proof.issue
+    text('proofLabel', 'Signature verified · Block #' + last.height)
   }
   if (fileInfo?.hints.length)
     data.append(element('p', 'Metadata hints only · ' + fileInfo.hints.join(' ')))
@@ -458,6 +469,59 @@ $('revokeForm').onsubmit = (event) => {
   })
 }
 
+function displayProof(chain, record) {
+  const output = $('proofData')
+  output.replaceChildren()
+  const add = (label, value) =>
+    output.append(element('dt', label), element('dd', String(value), 'mono'))
+  text('proofTitle', record ? 'Blockchain proof' : 'Local Ethereum chain')
+  text(
+    'proofExplanation',
+    record
+      ? 'The server checked the Solidity contract. This browser verified the signed transaction data against the document record.'
+      : 'The backend seals one signed transaction per block. Block 1 deployed the contract.',
+  )
+  add('Network', 'Local EVM · Chain ID ' + chain.chainId)
+  add('Contract address', chain.contract)
+  add('Operator address', chain.operator)
+  if (record) {
+    for (const [label, entry] of [
+      ['Issued', record.proof.issue],
+      ['Revoked', record.proof.revoke],
+    ]) {
+      if (!entry) continue
+      output.append(element('h3', label + ' · Block #' + entry.height))
+      add('Block time', date(entry.timestamp))
+      add('Transaction hash', entry.transaction)
+      add('Block hash', entry.blockHash)
+      add('Parent hash', entry.parentHash)
+      add('Metadata commitment', entry.commitment)
+    }
+  } else {
+    add('Latest block', '#' + chain.height)
+    add('Latest block hash', chain.head)
+    add('Genesis hash', chain.genesis)
+  }
+  show('downloadProof', record)
+  $('downloadProof').onclick = () => {
+    const link = element('a')
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' }),
+    )
+    link.download = 'ChainVault-proof-' + record.digest.slice(2, 14) + '.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  }
+  dialog('proofDialog')
+}
+$('chainBar').onclick = () =>
+  run(async () => {
+    const chain = await registry.latestBlock()
+    showChain()
+    displayProof(chain)
+  })
+$('viewProof').onclick = () => displayProof(registry.chain, current)
+
 function settings() {
   $('address').value = requestedAddress || registry.address || ''
   show('receiptNetwork', requestedChain)
@@ -566,6 +630,12 @@ function navigate() {
       if (!server) throw Error('Open the original shared registry URL to verify this receipt.')
       registry = server
       scope()
+      if (address && address !== server.chain?.contract) {
+        $('expected').value = ''
+        throw Error(
+          'This receipt belongs to a different contract. Confirm the registry with the issuer.',
+        )
+      }
       await lookup(digest)
     } else if (network === 'demo') {
       registry = browserRegistry()
