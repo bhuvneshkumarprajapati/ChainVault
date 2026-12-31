@@ -1,0 +1,32 @@
+{
+  "name": "chainvault",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "start": "node scripts/serve.js",
+    "test": "npm run build && node --test test/*.test.js",
+    "test:ui": "playwright test",
+    "deploy:local": "node scripts/local.js"
+  },
+  "dependencies": {
+    "ethers": "6.18.0",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@foundry-rs/anvil": "1.7.1",
+    "@playwright/test": "1.58.2",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "pngjs": "7.0.0",
+    "solc": "0.8.39"
+  },
+  "overrides": {
+    "ws": "8.23.4",
+    "tmp": "0.2.7"
+  }
+}

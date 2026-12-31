@@ -1,0 +1,176 @@
+import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import jsQR from 'jsqr'
+import { PNG } from 'pngjs'
+const sample = 'assets/sample.pdf'
+const hash = '0x' + createHash('sha256').update(readFileSync(sample)).digest('hex')
+
+async function issue(page) {
+  await page.locator('nav a[href="#issue"]').click()
+  await page.setInputFiles('#file', sample)
+  await expect(page.locator('#badge')).toHaveText('Preview')
+  if (await page.isVisible('#agree')) await page.check('#agree')
+  await page.click('#submit')
+  await expect(page.locator('#badge')).toHaveText('Active')
+}
+async function revoke(page) {
+  await page.click('#revoke')
+  await page.fill('#reason', 'Replaced by new version')
+  await page.locator('#revokeForm button').click()
+  await expect(page.locator('#badge')).toHaveText('Revoked')
+  await expect(page.locator('#data')).toContainText('Replaced by new version')
+  await expect(page.locator('#save')).toBeHidden()
+}
+for (const width of [390, 1366]) {
+  test('browser workflow at ' + width + 'px', async ({ page }) => {
+    const errors = []
+    const traffic = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' || r.url() !== 'http://127.0.0.1:18177/assets/mark.svg')
+        traffic.push(r.url())
+    })
+    await page.setInputFiles('#file', sample)
+    await page.click('#submit')
+    await expect(page.locator('#badge')).toHaveText('Unregistered')
+    await page.click('#issueLink')
+    await issue(page)
+    const receipt = page.waitForEvent('download')
+    await page.click('#save')
+    expect((await receipt).suggestedFilename()).toContain(hash.slice(2, 14))
+    const png = PNG.sync.read(readFileSync(await (await receipt).path()))
+    const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height)
+    expect(decoded.data).toBe(new URL('/#proof/' + hash + '/demo', page.url()).href)
+    await page.click('#submit')
+    await expect(page.locator('#notice')).toContainText('Already registered')
+    await page.click('nav a[href="#verify"]')
+    await page.fill('#expected', 'a'.repeat(64))
+    await page.click('#submit')
+    await expect(page.locator('#badge')).toHaveText('Mismatch')
+    await page.fill('#expected', hash)
+    await page.click('#submit')
+    await expect(page.locator('#data')).toContainText('Hashes match')
+    await page.click('nav a[href="#audit"]')
+    await page.fill('#query', hash)
+    await page.locator('#search button').first().click()
+    await page.click('.record')
+    await revoke(page)
+    expect(traffic).toEqual([])
+    await page.goto(decoded.data)
+    await page.reload()
+    await expect(page.locator('#badge')).toHaveText('Revoked')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    expect(errors).toEqual([])
+  })
+}
+test('errors and expiry', async ({ page }) => {
+  await page.goto('/#issue')
+  await page.setInputFiles('#file', {
+    name: 'foo.exe',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('abc'),
+  })
+  await expect(page.locator('#notice')).toContainText('PDF')
+  await page.setInputFiles('#file', sample)
+  await page.fill('#expiry', '2001-01-01')
+  await page.click('#submit')
+  await expect(page.locator('#notice')).toContainText('future')
+  const now = Date.now()
+  await page.fill('#expiry', new Date(now + 86400000).toISOString().slice(0, 10))
+  await page.click('#submit')
+  await expect(page.locator('#badge')).toHaveText('Active')
+  await page.clock.setFixedTime(new Date(now + 2 * 86400000))
+  await page.click('nav a[href="#verify"]')
+  await page.click('#submit')
+  await expect(page.locator('#badge')).toHaveText('Expired')
+  await expect(page.locator('#revoke')).toBeHidden()
+  await page.click('#network')
+  await page.fill('#address', '0x' + 'a'.repeat(40))
+  await page.click('#connect')
+  await expect(page.locator('#settings .error')).toContainText('wallet')
+})
+test('wallet UI deploys, issues, reopens, and revokes through Anvil', async ({ page }) => {
+  // Only this test bridges RPC calls to an isolated, ephemeral development chain.
+  await page.exposeFunction('rpc', async ({ method, params }) => {
+    const res = await fetch('http://127.0.0.1:18549', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: method === 'eth_requestAccounts' ? 'eth_accounts' : method,
+        params: params || [],
+      }),
+    })
+    const { result, error } = await res.json()
+    if (error) throw Error(error.message)
+    return result
+  })
+  await page.addInitScript(() => {
+    window.ethereum = { request: window.rpc }
+  })
+  await page.goto('/')
+  await page.click('#network')
+  await page.locator('#settings summary').click()
+  await page.click('#deploy')
+  await expect(page.locator('#networkName')).toHaveText('Local EVM', { timeout: 10000 })
+  const address = (await page.innerText('#notice')).match(/0x[0-9a-f]{40}/i)[0]
+  await issue(page)
+  await expect(page.locator('#data')).toContainText('Transaction confirmed')
+  await page.goto('/#proof/' + hash + '/31337/' + address)
+  await page.reload()
+  await expect(page.locator('#address')).toHaveValue(address)
+  await page.click('#connect')
+  await expect(page.locator('#badge')).toHaveText('Active')
+  await page.click('nav a[href="#audit"]')
+  await page.click('.record')
+  await revoke(page)
+})
+
+test('standalone build works without external assets', async ({ page }) => {
+  await page.route('**/portable.html', (route) =>
+    route.fulfill({ path: '.artifacts/ChainVault.html', contentType: 'text/html' }),
+  )
+  await page.goto('/portable.html')
+  await page.context().setOffline(true)
+  await issue(page)
+  await page.click('nav a[href="#audit"]')
+  await expect(page.locator('.record')).toHaveCount(1)
+})
+
+test('public pages retain working navigation and fit small screens', async ({ page }) => {
+  await page.route('https://**', (request) => request.abort())
+  await page.setViewportSize({ width: 390, height: 880 })
+  for (const path of ['odoo', 'privacy', 'contactus']) {
+    await page.goto('/' + path + '.html')
+    await expect(page.locator('main h1')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    await page.locator('[data-bs-toggle="offcanvas"]').click()
+    await page.locator('.offcanvas a').filter({ hasText: 'Quick Verify' }).click()
+    await expect(page.locator('#title')).toHaveText('Verify a document')
+  }
+})
+
+test('concurrent browser tabs cannot issue a duplicate', async ({ context, page }) => {
+  const second = await context.newPage()
+  const tabs = [page, second]
+  await Promise.all(
+    tabs.map(async (tab) => {
+      await tab.goto('/#issue')
+      await tab.setInputFiles('#file', sample)
+      await expect(tab.locator('#badge')).toHaveText('Preview')
+    }),
+  )
+  await Promise.all(tabs.map((tab) => tab.click('#submit')))
+  await expect
+    .poll(
+      async () =>
+        (await Promise.all(tabs.map((tab) => tab.isVisible('#notice')))).filter(Boolean).length,
+    )
+    .toBe(1)
+  await page.goto('/#audit')
+  await expect(page.locator('.record')).toHaveCount(1)
+})

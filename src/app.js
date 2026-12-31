@@ -1,0 +1,509 @@
+import { icon } from './icons.js'
+import { browserRegistry, walletRegistry, networks } from './registry.js'
+import { status, normalize, fingerprint } from './model.js'
+import { download, linkFor } from './receipt.js'
+
+const $ = (id) => document.getElementById(id)
+const show = (id, visible) => {
+  $(id).hidden = !visible
+}
+const text = (id, value) => {
+  $(id).textContent = value
+}
+const date = (seconds) => (seconds ? new Date(seconds * 1000).toLocaleString() : 'No expiry')
+const short = (value) => value.slice(0, 10) + '…' + value.slice(-6)
+function element(tag, value, cls) {
+  const el = document.createElement(tag)
+  if (value !== undefined) el.textContent = value
+  if (cls) el.className = cls
+  return el
+}
+function notice(message = '') {
+  text('notice', message)
+  show('notice', message)
+}
+function explain(error) {
+  if (error.code === 'ACTION_REJECTED' || error.code === 4001) return 'Wallet request declined.'
+  if (error.code === 'CALL_EXCEPTION')
+    return 'The registry rejected this action. Refresh the record and check the issuing wallet.'
+  return (error.shortMessage || error.message || 'Unable to complete the action.').slice(0, 260)
+}
+let registry = browserRegistry()
+let route,
+  fileInfo,
+  current,
+  displayedHash,
+  requestedChain,
+  requestedAddress,
+  busy = false
+let offset = 0,
+  filter = ''
+const pageSize = 8
+const views = {
+  verify: [
+    'Verify a document',
+    'Check a file against the registry or compare it with a trusted fingerprint.',
+  ],
+  issue: ['Issue a record', 'Register a document fingerprint and download a QR receipt.'],
+  audit: [
+    'Audit log',
+    'Review issued documents and open a record to check its status or revoke it.',
+  ],
+}
+function scope() {
+  text('networkName', registry.label)
+  text(
+    'scopeCopy',
+    registry.address
+      ? registry.label + ' · ' + registry.address + ' · Check the address with your issuer.'
+      : 'Browser demo · Records are stored in this browser only. No blockchain transactions.',
+  )
+  text(
+    'current',
+    registry.address
+      ? registry.label + ' · ' + registry.address + ' · Issuer ' + registry.issuer
+      : 'Using local browser storage.',
+  )
+  text(
+    'issueHelp',
+    'Expiry starts at midnight UTC on the selected date. ' +
+      (registry.address
+        ? 'Only the wallet that deployed this registry can issue.'
+        : 'Anyone using this browser profile can change local demo records.'),
+  )
+  show('consent', !!registry.address)
+  $('agree').checked = false
+  $('agree').required = !!registry.address && route === 'issue'
+}
+
+function resetPanel() {
+  current = displayedHash = null
+  const issuing = route === 'issue'
+  text('resultTitle', issuing ? 'Record preview' : 'Verification result')
+  text('badge', 'Waiting')
+  $('badge').dataset.status = ''
+  text('emptyTitle', issuing ? 'Ready to issue' : 'Ready to verify')
+  text(
+    'emptyCopy',
+    issuing
+      ? 'Choose a document to preview its fingerprint before registration.'
+      : 'Choose a file or paste its fingerprint to check for a matching record.',
+  )
+  show('details', false)
+  show('empty', true)
+}
+
+function field(label, value) {
+  const div = element('div', undefined, 'field')
+  div.append(element('span', label), element('span', value))
+  $('data').append(div)
+}
+
+function renderResult(hash, state, description, record, tx) {
+  displayedHash = hash
+  current = record
+  show('empty', false)
+  show('details', true)
+  text('badge', state)
+  $('badge').dataset.status = state
+  const data = $('data')
+  data.replaceChildren(element('p', description), element('code', hash))
+  if (record) {
+    field('Type', record.docType)
+    field('Issuer', registry.issuer)
+    field('Issued', date(record.issuedAt))
+    field('Expires', date(record.expiresAt))
+    if (record.cid) field('CID', record.cid)
+    if (record.revokedAt) {
+      field('Revoked', date(record.revokedAt))
+      field('Reason', record.reason)
+    }
+    field(registry.address ? 'Block time' : 'Checked', date(registry.time()))
+    if (registry.explorer) {
+      const link = element('a', tx ? 'View transaction ↗' : 'View contract ↗')
+      link.href = registry.explorer + (tx ? '/tx/' + tx : '/address/' + registry.address)
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      data.append(link)
+    }
+    if (tx) field('Transaction', tx)
+  }
+  if (fileInfo?.hints.length)
+    data.append(element('p', 'Metadata hints only · ' + fileInfo.hints.join(' ')))
+  show('issueLink', state === 'Unregistered' && fileInfo)
+  show('revoke', state === 'Active')
+  show('save', state === 'Active')
+  show('share', record && registry.address && location.protocol !== 'file:')
+  show('copy', true)
+  if (matchMedia('(max-width:850px)').matches && state !== 'Preview')
+    $('result').scrollIntoView({ block: 'nearest' })
+}
+
+async function lookup(hash, comparison = '', tx) {
+  const record = await registry.find(hash)
+  const state = status(record, registry.time())
+  let message = {
+    Active: 'Active record in this registry. Verify the issuer independently.',
+    Revoked: 'The issuer revoked this record.',
+    Expired: 'The record has reached its expiry date.',
+    Unregistered:
+      'No entry in this registry. There is no evidence here about who created the file.',
+  }[state]
+  if (!fileInfo) message = 'Hash lookup only. ' + message
+  if (tx) message = 'Transaction confirmed. ' + message
+  renderResult(hash, state, comparison + message, record, tx)
+}
+
+function fileDisplay() {
+  text('fileLabel', fileInfo?.name || 'Drag and drop a file here')
+  text(
+    'size',
+    fileInfo
+      ? fileInfo.size.toLocaleString() + ' bytes · SHA-256 calculated'
+      : 'PDF, DOCX or PNG · Up to 25 MB',
+  )
+  text('browse', fileInfo ? 'Change file' : 'Browse files')
+  text(
+    'hashLabel',
+    fileInfo ? 'Expected SHA-256 fingerprint (optional)' : 'Or enter a SHA-256 fingerprint',
+  )
+  show('remove', fileInfo)
+  resetPanel()
+  if (fileInfo)
+    renderResult(
+      fileInfo.digest,
+      'Preview',
+      'Calculated locally. ' +
+        (route === 'issue'
+          ? 'Review your details before issuing.'
+          : 'Select Verify document to check the registry.'),
+      null,
+    )
+}
+
+function clearFile() {
+  fileInfo = undefined
+  $('file').value = ''
+  fileDisplay()
+}
+function setRoute(next) {
+  route = next
+  notice()
+  text('title', views[route][0])
+  text('subtitle', views[route][1])
+  document.title = views[route][0] + ' | ChainVault'
+  for (const a of document.querySelectorAll('nav a')) {
+    if (a.hash === '#' + route) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  }
+  show('workspace', route !== 'audit')
+  show('audit', route === 'audit')
+  show('issueFields', route === 'issue')
+  show('verifyFields', route === 'verify')
+  $('submit').innerHTML = (route === 'issue' ? 'Issue record' : 'Verify document') + icon('arrow')
+  scope()
+  fileDisplay()
+  window.scrollTo(0, 0)
+}
+
+async function list() {
+  $('records').replaceChildren()
+  const item = filter ? await registry.find(filter) : null
+  const { rows, total } = filter
+    ? { rows: item ? [item] : [], total: item ? 1 : 0 }
+    : await registry.page(offset, pageSize)
+  if (!rows.length)
+    $('records').append(
+      element(
+        'p',
+        filter
+          ? 'No matching fingerprint.'
+          : 'No records yet. Issue a document to start your audit log.',
+      ),
+    )
+  for (const record of rows) {
+    const btn = element('button', undefined, 'record')
+    const state = status(record, registry.time())
+    const pill = element('span', state, 'pill')
+    pill.dataset.status = state
+    const arrow = element('i')
+    arrow.innerHTML = icon('arrow')
+    btn.append(
+      element('span', record.docType),
+      element('code', short(record.digest)),
+      element('time', date(record.issuedAt)),
+      pill,
+      arrow,
+    )
+    btn.onclick = () =>
+      run(async () => {
+        history.pushState(null, '', '#verify')
+        clearFile()
+        setRoute('verify')
+        $('expected').value = record.digest
+        await lookup(record.digest)
+      })
+    $('records').append(btn)
+  }
+  text('count', total ? offset + 1 + '–' + (offset + rows.length) + ' of ' + total : '0 records')
+  $('prev').disabled = offset === 0
+  $('next').disabled = offset + rows.length >= total
+}
+
+// Serialize changes while awaiting file reads, wallet prompts or a block.
+async function run(task) {
+  if (busy) return
+  busy = true
+  const hash = location.hash
+  const modal = document.querySelector('dialog[open]')
+  const parts = [document.querySelector('main'), document.querySelector('header'), modal].filter(
+    Boolean,
+  )
+  for (const part of parts) part.inert = true
+  notice()
+  if (modal) modal.querySelector('.error').textContent = 'Working…'
+  const button = $('submit')
+  const label = button.innerHTML
+  const timer = setTimeout(() => {
+    button.textContent = 'Working…'
+  }, 180)
+  try {
+    await task()
+  } catch (error) {
+    if (modal?.open) modal.querySelector('.error').textContent = explain(error)
+    else {
+      notice(explain(error))
+      $('notice').scrollIntoView({ block: 'nearest' })
+    }
+  } finally {
+    clearTimeout(timer)
+    if (button.textContent === 'Working…') button.innerHTML = label
+    for (const part of parts) part.inert = false
+    busy = false
+    if (hash !== location.hash && location.hash !== '#' + route) navigate()
+  }
+}
+
+function choose(file) {
+  if (!file) return
+  run(async () => {
+    clearFile()
+    fileInfo = await fingerprint(file)
+    fileDisplay()
+  })
+}
+$('browse').onclick = () => $('file').click()
+$('file').onchange = () => choose($('file').files[0])
+$('remove').onclick = () => {
+  clearFile()
+  notice()
+}
+const zone = $('zone')
+zone.ondragover = (event) => {
+  event.preventDefault()
+  zone.classList.add('over')
+}
+zone.ondragleave = () => zone.classList.remove('over')
+zone.ondrop = (event) => {
+  event.preventDefault()
+  zone.classList.remove('over')
+  choose(event.dataTransfer.files[0])
+}
+$('expected').oninput = () => {
+  resetPanel()
+  notice()
+}
+$('issueFields').oninput = () => fileDisplay()
+$('work').onsubmit = (event) => {
+  event.preventDefault()
+  run(async () => {
+    resetPanel()
+    if (route === 'issue') {
+      if (!fileInfo) throw Error('Select a document to issue.')
+      const digest = fileInfo.digest
+      const expiresAt = $('expiry').valueAsNumber / 1000 || 0
+      if (await registry.find(digest)) {
+        await lookup(digest)
+        notice('Already registered. Each fingerprint can be issued only once.')
+        return
+      }
+      const tx = await registry.issue({
+        digest,
+        docType: $('type').value,
+        expiresAt,
+        cid: $('cid').value.trim(),
+      })
+      text('resultTitle', 'Issued record')
+      $('agree').checked = false
+      await lookup(digest, '', tx)
+    } else {
+      const expected = $('expected').value.trim()
+      const digest = fileInfo?.digest || normalize(expected)
+      if (fileInfo && expected && digest !== normalize(expected)) {
+        renderResult(
+          digest,
+          'Mismatch',
+          'The file differs from the supplied fingerprint. Registry lookup skipped.',
+          null,
+        )
+        return
+      }
+      await lookup(digest, fileInfo && expected ? 'Hashes match. ' : '')
+    }
+  })
+}
+
+$('search').onsubmit = (event) => {
+  event.preventDefault()
+  run(async () => {
+    const value = $('query').value.trim()
+    filter = value ? normalize(value) : ''
+    offset = 0
+    await list()
+  })
+}
+$('reset').onclick = () => {
+  $('query').value = ''
+  $('search').requestSubmit()
+}
+$('prev').onclick = () =>
+  run(() => {
+    offset -= pageSize
+    return list()
+  })
+$('next').onclick = () =>
+  run(() => {
+    offset += pageSize
+    return list()
+  })
+$('issueLink').onclick = () => {
+  location.hash = 'issue'
+}
+$('copy').onclick = () =>
+  run(async () => {
+    await navigator.clipboard.writeText(displayedHash)
+    text('copy', 'Copied')
+    setTimeout(() => text('copy', 'Copy hash'), 1500)
+  })
+$('share').onclick = () =>
+  run(async () => {
+    await navigator.clipboard.writeText(linkFor(current, registry))
+    text('share', 'Copied')
+    setTimeout(() => text('share', 'Copy lookup link'), 1500)
+  })
+$('save').onclick = () =>
+  run(async () => {
+    const latest = await registry.find(current.digest)
+    if (status(latest, registry.time()) !== 'Active') {
+      await lookup(current.digest)
+      return
+    }
+    await download(latest, registry)
+  })
+function dialog(id) {
+  $(id).querySelector('.error').textContent = ''
+  $(id).showModal()
+}
+for (const el of document.querySelectorAll('dialog')) {
+  el.querySelector('.close').onclick = () => el.close()
+  el.oncancel = (event) => {
+    if (busy) event.preventDefault()
+  }
+}
+$('revoke').onclick = () => {
+  text('target', current.digest)
+  $('reason').value = ''
+  dialog('confirm')
+}
+$('revokeForm').onsubmit = (event) => {
+  event.preventDefault()
+  run(async () => {
+    const hash = current.digest
+    const tx = await registry.revoke(hash, $('reason').value.trim())
+    $('confirm').close()
+    resetPanel()
+    await lookup(hash, '', tx)
+  })
+}
+
+function settings() {
+  $('address').value = requestedAddress || registry.address || ''
+  show('receiptNetwork', requestedChain)
+  text('receiptNetwork', requestedChain ? 'Receipt network: ' + networks[requestedChain].label : '')
+  dialog('settings')
+}
+$('network').onclick = settings
+async function switchTo(next) {
+  registry = next
+  $('settings').close()
+  const receipt =
+    requestedChain &&
+    next.chainId === requestedChain &&
+    next.address.toLowerCase() === requestedAddress.toLowerCase()
+  requestedChain = requestedAddress = null
+  if (!receipt && location.hash.startsWith('#proof/')) {
+    history.replaceState(null, '', '#verify')
+    $('expected').value = ''
+  }
+  setRoute(route)
+  if (receipt) await lookup(normalize($('expected').value))
+  if (route === 'audit') {
+    filter = $('query').value = ''
+    offset = 0
+    await list()
+  }
+}
+$('local').onclick = () => run(() => switchTo(browserRegistry()))
+$('connect').onclick = () =>
+  run(async () => {
+    const address = $('address').value.trim()
+    if (!/^0x[\da-f]{40}$/i.test(address)) throw Error('Enter a valid EVM registry address.')
+    await switchTo(await walletRegistry(address, false, requestedChain))
+  })
+$('deploy').onclick = () =>
+  run(async () => {
+    await switchTo(await walletRegistry('', true))
+    notice('Registry deployed. Save this address for future sessions: ' + registry.address)
+  })
+window.ethereum?.on?.('chainChanged', () => {
+  if (registry.address) {
+    // Never leave an active result from the previous network visible.
+    resetPanel()
+    show('audit', false)
+    show('workspace', false)
+    notice('Network changed. Reopen the registry with the network selector.')
+  }
+})
+
+function navigate() {
+  run(async () => {
+    requestedChain = requestedAddress = null
+    const [view, hash, network, address] = location.hash.slice(1).split('/')
+    $('expected').value = ''
+    setRoute(Object.hasOwn(views, view) ? view : 'verify')
+    if (route === 'audit') await list()
+    if (view === 'protocol-architecture') {
+      location.replace('odoo.html#protocol-architecture')
+      return
+    }
+    if (view !== 'proof') return
+    clearFile()
+    const digest = normalize(hash || '')
+    $('expected').value = digest
+    if (network === 'demo') {
+      registry = browserRegistry()
+      scope()
+      await lookup(digest)
+    } else {
+      if (!Object.hasOwn(networks, network) || !/^0x[\da-f]{40}$/i.test(address))
+        throw Error('Invalid receipt link.')
+      requestedChain = Number(network)
+      requestedAddress = address
+      show('workspace', false)
+      notice('Select the receipt registry to continue. Check the address with your issuer first.')
+      settings()
+    }
+  })
+}
+window.addEventListener('hashchange', navigate)
+navigate()
