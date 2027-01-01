@@ -1708,3 +1708,81 @@ footer a {
     display: none;
   }
 }
+
+#demoPair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+}
+#demoPair button {
+  font-size: .9375rem;
+  font-weight: 700;
+  color: #d2c1ff;
+  margin: 0;
+  padding: 2px 0;
+}
+#demoPair button:hover {
+  text-decoration: underline;
+}
+#trustOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 0 6px;
+  color: #e8defd;
+  font-size: .9375rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+#trustReference {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: 3px 0 0;
+  accent-color: #ccb2ff;
+}
+#localReport .decision {
+  padding: 18px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #362938;
+  border: 1px solid #936548;
+}
+#localReport[data-tone='match'] .decision {
+  background: #193437;
+  border-color: #3d7972;
+}
+#localReport #verdictTitle {
+  font-size: clamp(1.22rem, 2vw, 1.5rem);
+  line-height: 1.27;
+  letter-spacing: -.03em;
+  margin: 0;
+}
+#localReport #verdictReason {
+  color: #f5f3fc;
+  font-size: 1rem;
+  margin: .5rem 0 0;
+}
+#localReport .editableInfo {
+  font-size: .9375rem;
+  color: #ddd0ff;
+  border-left: 3px solid #c5a1ff;
+  padding-left: 12px;
+}
+#localReport .statusRow {
+  align-items: center;
+}
+#localReport #badge {
+  justify-self: start;
+  display: inline-block;
+  font-size: .875rem;
+}
+.visualDetails {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+#localReport .visualDetails > summary {
+  color: #d5c4ff;
+  font-size: .9375rem;
+}

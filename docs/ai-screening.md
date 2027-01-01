@@ -1,12 +1,14 @@
 # Local AI edit screening
 
-Open **Quick Verify** or the standalone **ChainVault-Check.html**. Select **Try an edited sample** to screen a fictional record with a replaced score. The example turns registry lookup off. For a file of your own, leave **AI edit screening** checked, select a JPG, PNG or PDF, then select **Verify document**. An original, account and wallet are optional for the offline checker.
+Open **Quick Verify** or the standalone **ChainVault-Check.html**. Select **Try original** or **Try edited copy** to compare two versions of a fictional record against the same built-in original. The example turns registry lookup off. For a file of your own, leave **AI edit screening** checked, select a JPG, PNG or PDF, then select **Verify document**. An original, account and wallet are optional for the offline checker.
 
-## Interpreting the result
+The top result comes from the [verification evidence](file-checks.md), independent of texture or overlapping text. Expand **AI screening details** to see the following observations.
+
+## Interpreting the screening details
 
 | Result | Action |
 | --- | --- |
-| Possible local edit | Inspect the marked area and compare it with the issuer’s records. Paper texture around the print differs from nearby areas. |
+| Texture variation | Inspect the marked area and compare it with the issuer’s records. Paper texture around the print differs from nearby areas. |
 | Overlapping text | Review the PDF text layer. OCR, redaction or corrections may cause overlaps. |
 | No edit pattern detected | The model did not find this kind of edit in the regions it could assess. A fabricated or consistently altered document can still pass. |
 | Insufficient detail | Too few suitable regions. Try a clear scan of the printed page or request a digitally signed original. |

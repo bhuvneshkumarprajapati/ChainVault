@@ -76,7 +76,7 @@ async function image(bytes, mime) {
     bmp.close()
   }
 }
-async function pdf(bytes) {
+async function pdf(bytes, analyze) {
   const task = getDocument({
     data: bytes,
     ownerDocument: canvasDoc,
@@ -93,6 +93,18 @@ async function pdf(bytes) {
   })
   try {
     const doc = await task.promise
+    // Only a boolean leaves the worker. Form values can be sensitive.
+    let editableFields = false
+    try {
+      const fields = await doc.getFieldObjects()
+      const types = new Set(['text', 'checkbox', 'radiobutton', 'combobox', 'listbox'])
+      editableFields = Array.from(fields?.values() || []).some((group) =>
+        group.some((field) => field?.editable && !field.hidden && types.has(field.type)),
+      )
+    } catch {
+      /* Unknown permissions do not establish read-only status. */
+    }
+    if (!analyze) return { editableFields }
     const pages = []
     for (let n = 1; n <= Math.min(doc.numPages, pageLimit); n++) {
       let page
@@ -118,7 +130,7 @@ async function pdf(bytes) {
         page?.cleanup()
       }
     }
-    return { total: doc.numPages, pages }
+    return { total: doc.numPages, pages, editableFields }
   } finally {
     await task.destroy()
   }
@@ -127,7 +139,9 @@ async function pdf(bytes) {
 self.onmessage = async ({ data }) => {
   try {
     const result =
-      data.mime === 'application/pdf' ? await pdf(data.bytes) : await image(data.bytes, data.mime)
+      data.mime === 'application/pdf'
+        ? await pdf(data.bytes, data.analyze)
+        : await image(data.bytes, data.mime)
     self.postMessage({ type: 'screened', result })
   } catch {
     self.postMessage({ type: 'screened', result: null })

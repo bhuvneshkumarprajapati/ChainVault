@@ -20,7 +20,7 @@ for i,(key, value) in enumerate(zip(values,['Example only','North','CV 78341','6
     draw.text((315,y),value,font=bold,fill=ink)
 draw.line((32,308,516,308),fill=ink)
 draw.text((33,327),'SYNTHETIC SAMPLE   /   NO OFFICIAL VALUE',font=bold,fill=ink)
-sheet.save('test/fixtures/scan-clean.png')
+sheet.save('assets/scan-original.png')
 draw.rectangle((297,204,465,242),fill=252)
 draw.text((315,211),'96 / 100',font=bold,fill=ink)
 sheet.save('assets/scan-demo.png')

@@ -4,10 +4,10 @@ import { deflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 
 const sample = 'assets/scan-demo.png'
-const clean = 'test/fixtures/scan-clean.png'
+const clean = 'assets/scan-original.png'
 
 // A small fixture with known image dimensions, no linked resources.
-function pdfFixture(pages, layer = false) {
+function pdfFixture(pages, layer = false, formFlags = null) {
   const { width: w, height: h, data } = PNG.sync.read(readFileSync(sample))
   const pixels = deflateSync(data.filter((_, i) => i % 4 === 0)).toString('latin1')
   const ops = layer
@@ -37,6 +37,16 @@ function pdfFixture(pages, layer = false) {
         '] /Resources << /XObject << /I 3 0 R >> /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
     ),
   ]
+  if (formFlags !== null) {
+    const field = objects.length + 1 + ' 0 R'
+    objects[0] = '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [' + field + '] >> >>'
+    objects[5] = objects[5].slice(0, -2) + '/Annots [' + field + '] >>'
+    objects.push(
+      '<< /Type /Annot /Subtype /Widget /FT /Tx /T (Form) /V (secret value) /Ff ' +
+        formFlags +
+        ' /P 6 0 R /Rect [15 15 180 45] >>',
+    )
+  }
   let pdf = '%PDF-1.4\n'
   let xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n'
   objects.forEach((o, i) => {
@@ -65,9 +75,10 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
   await page.context().setOffline(true)
   await page.click('#demoScan')
   const panel = page.locator('#scanReport')
-  await expect(panel).toContainText('Possible local edit')
+  await expect(panel).toContainText('Texture variation')
   await expect(panel).toContainText('middle right')
-  await expect(page.locator('#badge')).toHaveText('Review needed')
+  await expect(page.locator('#badge')).toHaveText('Mismatch')
+  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
   await expect(panel.locator('img')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   if (process.env.CV_CAPTURE)
@@ -75,12 +86,14 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
   const download = page.waitForEvent('download')
   await page.click('#saveReport')
   const report = JSON.parse(readFileSync(await (await download).path()))
+  expect(report.verdict.label).toBe('Not verified')
   expect(report.ai.pages[0].status).toBe('flag')
   expect(report.ai.pages[0].preview).toBeUndefined()
   expect(JSON.stringify(report).length).toBeLessThan(3000)
   await page.setInputFiles('#file', clean)
   await page.click('#submit')
   await expect(panel).toContainText('No edit pattern detected')
+  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
   await expect(page.locator('#badge')).toHaveText('Inconclusive')
   await page.uncheck('#aiEnabled')
   await expect(panel).toHaveCount(0)
@@ -107,7 +120,7 @@ test('PDF scans run locally, disclose coverage, and distinguish layout from text
   await page.setInputFiles('#file', pdfFixture(6))
   await page.click('#submit')
   await expect(panel).toContainText('5 of 6')
-  await expect(panel).toContainText('Possible local edit')
+  await expect(panel).toContainText('Texture variation')
   await page.setInputFiles('#file', pdfFixture(1, true))
   await page.click('#submit')
   await expect(panel).toContainText('Overlapping text')
@@ -135,8 +148,16 @@ test('offline HTML includes the AI and a demonstration with no registry requests
   await page.goto('/checker.html')
   await page.context().setOffline(true)
   await expect(page.locator('#includeRegistry')).not.toBeChecked()
+  await page.click('#demoOriginal')
+  await expect(page.locator('#verdictTitle')).toHaveText('Original document verified')
+  await expect(page.locator('#verdictReason')).toContainText('Example only')
+  if (process.env.CV_CAPTURE)
+    await page
+      .locator('#workspace')
+      .screenshot({ path: '/workspace/scratch/cv-verified-original.png' })
   await page.click('#demoScan')
-  await expect(page.locator('#scanReport')).toContainText('Possible local edit')
+  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
+  await expect(page.locator('#scanReport')).toContainText('Texture variation')
   if (process.env.CV_CAPTURE)
     await page.locator('#workspace').screenshot({ path: '/workspace/scratch/ai-workspace.png' })
 })
@@ -158,7 +179,63 @@ test('a JPEG can be screened independently of an exact reference match', async (
   await page.setInputFiles('#original', input)
   await page.click('#submit')
   await expect(page.locator('#badge')).toHaveText('Exact match')
-  await expect(page.locator('#scanReport')).toContainText('Possible local edit')
+  await expect(page.locator('#scanReport')).toContainText('Texture variation')
+  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
+  await expect(page.locator('#verdictReason')).toContainText('Confirm the reference')
+  await page.check('#trustReference')
+  await page.click('#submit')
+  await expect(page.locator('#verdictTitle')).toHaveText('Original document verified')
+  await expect(page.locator('#scanReport')).toBeHidden()
+  await page.setInputFiles('#file', clean)
+  await page.click('#submit')
+  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
+  await expect(page.locator('#badge')).toHaveText('Mismatch')
   await page.click('#remove')
   await expect(page.locator('#scanReport')).toHaveCount(0)
+})
+
+test('writable PDF fields are labeled separately from verification, even when AI is disabled', async ({
+  page,
+}) => {
+  await page.goto('/#check')
+  await page.uncheck('#aiEnabled')
+  for (const flags of [0, 1]) {
+    await page.setInputFiles('#file', pdfFixture(1, false, flags))
+    await page.click('#submit')
+    await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
+    await expect(page.locator('#scanReport')).toHaveCount(0)
+    if (flags === 0) await expect(page.locator('#editability')).toContainText('Editable PDF form')
+    else await expect(page.locator('#editability')).toHaveCount(0)
+    await expect(page.locator('#result')).not.toContainText('secret value')
+  }
+})
+
+test('a replacement with the same filename is rehashed against the retained issuer reference', async ({
+  page,
+}) => {
+  await page.goto('/#check')
+  const candidate = (score) => ({
+    name: 'result.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Score ' + score),
+  })
+  await page.setInputFiles('#file', candidate(63))
+  await page.setInputFiles('#original', candidate(63))
+  await page.check('#trustReference')
+  await page.click('#submit')
+  await expect(page.locator('#verdictTitle')).toHaveText('Original document verified')
+  await expect(page.locator('#editability')).toContainText('Editable format')
+  const digest = await page.locator('#data code').innerText()
+  await page.setInputFiles('#file', candidate(96))
+  await expect(page.locator('#verdictTitle')).toHaveCount(0)
+  await expect(page.locator('#badge')).toHaveText('Preview')
+  await page.click('#submit')
+  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
+  await expect(page.locator('#badge')).toHaveText('Mismatch')
+  await expect(page.locator('#data code')).not.toHaveText(digest)
+  await page.setInputFiles('#original', candidate(96))
+  await expect(page.locator('#trustReference')).not.toBeChecked()
+  await page.click('#submit')
+  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
+  await expect(page.locator('#badge')).toHaveText('Exact match')
 })

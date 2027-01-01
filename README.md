@@ -12,20 +12,19 @@ The live demo requires the owner’s account. To run your own registry, [downloa
 
 Open **ChainVault-Check.html** from the [project ZIP](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip) in a modern browser. This self-contained checker works offline without an account, Node.js or a wallet. If you have access to the private site, [open device-only checks](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/#check).
 
-**No original?** Leave **AI edit screening** enabled. Select **Try an edited sample** or choose your JPG, PNG or PDF and select **Verify document**. The experimental model checks paper texture on up to five PDF pages. A separate PDF check looks for overlapping text. An orange outline suggests an area to inspect. The model was trained on synthetic scans and can miss edits or flag genuine records. Confirm the details directly with the issuer. See [how the model was tested](docs/ai-screening.md).
+**Try original** and **Try edited copy** compare two fictional scans against the same built-in original. Both demonstrations keep the registry off and identify themselves as examples.
 
-1. Select any nonempty file up to 25 MB. For a scanned certificate or photo, obtain the exact original file or its SHA-256 fingerprint directly from the issuing institution.
-2. Choose **Compare original** to select the trusted copy, or paste its fingerprint. Supported PDF signatures are checked automatically. For other signed files, open **Digital signature options** and select a detached CMS signature. You can also supply the signer’s public certificate from a separate, trusted source.
-3. Choose **Verify document**. Leave the registry checkbox off for a device-only comparison. **Save file checks** downloads an unsigned JSON summary. Treat the fingerprint in that report as sensitive.
+1. Select any nonempty file up to 25 MB. In **Quick Verify**, leave the shared registry enabled for a single-file check against an existing issuer record. Only the file fingerprint goes to that registry.
+2. If there is no record, use **Compare original** or enter a SHA-256 fingerprint from the issuer. You can also supply a trusted signer certificate under **Digital signature options**. Confirm the source only if you obtained it independently from the issuer. Selecting the same untrusted file twice does not establish its origin.
+3. Choose **Verify document**. **Save file checks** exports an unsigned JSON report. Keep it private.
 
 | Result | Meaning |
 | --- | --- |
-| Exact match | The supplied reference matches the file’s SHA-256. The reference itself must be trustworthy. |
-| Mismatch | A supplied reference differs. Even rescanning the same paper changes the file. |
-| Signature intact | The signature matches the signed bytes. The signer’s identity remains unconfirmed. |
-| Signer matched | The signature matches the file and the supplied public signing certificate. |
-| Review needed | A visual, signature, file format or certificate check raised a concern. Ask the issuer before relying on the document. |
-| Inconclusive | The available evidence cannot establish authenticity. Check the issuer’s official portal or contact the institution. |
+| Original document verified | The exact file matches an active signed shared-registry record, a reference you confirmed came from the issuer, or a valid signature with the confirmed signer certificate. Read the source shown below the verdict. |
+| Not verified | No trusted proof, conflicting bytes, a signature or format warning, an inactive record or an unavailable requested registry. Check the reason. A genuine document can also lack proof. |
+| Editable format or editable PDF form | A separate notice describes a format or fillable field. It cannot tell whether the document has been changed. |
+
+Open **AI screening details** to inspect visual clues. The experimental model looks for unusual paper texture on JPG, PNG and the first five PDF pages. A separate PDF check looks for overlapping text. Scanning or compression can cause these findings on genuine documents. AI never grants or cancels verification. See [how the model was tested](docs/ai-screening.md).
 
 File checks and registry status are independent. An unregistered file can match a trusted original. No visual or structural check can prove that a document is genuine. See [supported evidence and limitations](docs/file-checks.md).
 
@@ -121,6 +120,7 @@ The build compiles both Solidity contracts with solc-js and bundles the client a
 - [server/engine.js](server/engine.js) runs [RegistryProofs.sol](contracts/RegistryProofs.sol) with EthereumJS.
 - [src/proof.js](src/proof.js) checks the signed transaction data in the browser and the offline verifier.
 - [src/shared.js](src/shared.js) connects the UI to the shared registry.
+- [src/verdict.js](src/verdict.js) determines what the available evidence establishes.
 - [src/inspect.js](src/inspect.js) and [src/signature.js](src/signature.js) compare originals and check signed content locally.
 - [src/model.js](src/model.js) handles file hashing, PDF hints, field validation and status rules.
 - [src/registry.js](src/registry.js) provides transactional browser storage and an ethers wallet adapter.

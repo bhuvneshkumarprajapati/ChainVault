@@ -3,6 +3,8 @@ import './icons.js'
 import { browserRegistry, walletRegistry, networks } from './registry.js'
 import { screen, attachScreen } from './screen.js'
 import demoScan from '../assets/scan-demo.png'
+import demoOriginal from '../assets/scan-original.png'
+import { verdict, editability } from './verdict.js'
 import { inspect } from './inspect.js'
 import { status, normalize, fingerprint, issuable } from './model.js'
 import { download, linkFor } from './receipt.js'
@@ -49,7 +51,7 @@ const pageSize = 8
 const views = {
   verify: [
     'Verify a document',
-    'No original required for AI screening. Confirm authenticity with the issuer or a trusted reference.',
+    'Upload a file to check it against an issuer record, signature or trusted original.',
   ],
   issue: ['Issue a record', 'Register a document fingerprint and download a QR receipt.'],
   audit: [
@@ -121,6 +123,7 @@ function scope() {
 
 let savedChecks = null
 function clearReport() {
+  $('resultHead').append($('badge'))
   show('localReport', false)
   show('saveReport', false)
   $('localReport').replaceChildren()
@@ -139,8 +142,8 @@ function resetPanel() {
     issuing
       ? 'Choose a document to preview its fingerprint before registration.'
       : $('includeRegistry').checked
-        ? 'Choose any file or enter its hash. Registration is optional.'
-        : 'Choose a file. You can compare it with an official copy or verify a supported signature.',
+        ? 'Choose a file to check for an active issuer record. A fingerprint alone only looks up a record.'
+        : 'Choose a file and compare an official copy, issuer fingerprint or verified signer. Without trusted proof, the result is Not verified.',
   )
   show('details', false)
   show('empty', true)
@@ -162,7 +165,16 @@ function renderResult(hash, state, description, record, tx, report = null) {
   $('badge').dataset.status = state
   const data = $('data')
   data.replaceChildren(element('p', description), element('code', hash))
-  if (report) drawReport(report, hash)
+  if (report) {
+    text('resultTitle', 'Verification result')
+    const registryStatus =
+      report.registryStatus ||
+      (['Active', 'Revoked', 'Expired', 'Unregistered'].includes(state) ? state : null)
+    // Shared find() verifies the chain signature and digest before returning.
+    const signedIssuer =
+      registry.shared && record?.proof?.issue && record.digest === hash ? record.issuer : null
+    drawReport(report, hash, { registryStatus, signedIssuer })
+  }
   if (record) {
     field('Type', record.docType)
     field('Issuer', record.issuer || registry.issuer)
@@ -212,7 +224,6 @@ async function lookup(hash, comparison = '', tx, track = false, report = null) {
   if (!fileInfo) message = 'Hash lookup only. ' + message
   if (tx) message = 'Transaction confirmed. ' + message
   renderResult(hash, state, comparison + message, record, tx, report)
-  if (report) text('resultTitle', 'Registry status')
 }
 
 function fileDisplay() {
@@ -232,7 +243,8 @@ function fileDisplay() {
       ? 'Expected SHA-256 fingerprint (optional)'
       : 'Or enter a SHA-256 fingerprint',
   )
-  show('demoScan', !fileInfo)
+  show('demoPair', !fileInfo || fileInfo.example)
+  refreshTrust()
   show('remove', fileInfo)
   resetPanel()
   if (fileInfo)
@@ -247,13 +259,21 @@ function fileDisplay() {
     )
 }
 
+function refreshTrust(reset = false) {
+  const hasReference =
+    $('original').files.length || $('expected').value.trim() || $('certificate').files.length
+  show('trustOption', fileInfo && hasReference)
+  if (!hasReference || reset) $('trustReference').checked = false
+}
 function resetOriginal() {
+  $('trustReference').checked = false
   $('original').value = ''
   text('originalName', 'Optional · Get it from the issuer')
   show('clearOriginal', false)
 }
 function resetSignature() {
   $('detached').value = ''
+  if ($('certificate').files.length) $('trustReference').checked = false
   $('certificate').value = ''
   $('advancedProof').open = false
 }
@@ -457,12 +477,28 @@ function drawScreen(area, ai) {
     ),
   )
   block.append(note)
-  area.append(block)
+  const details = element('details', undefined, 'visualDetails')
+  details.append(element('summary', 'AI screening details'), block)
+  details.open = Boolean(fileInfo.example && area.dataset.tone === 'warning')
+  area.append(details)
 }
-function drawReport(report, digest) {
+function drawReport(report, digest, { registryStatus, signedIssuer }) {
   const area = $('localReport')
-  const { state, tone, reason, format, evidence, comparisons } = report
-  area.dataset.tone = tone
+  const { state, format, evidence, comparisons } = report
+  const decision = verdict(report, {
+    registryStatus,
+    signedIssuer,
+    trusted: report.trusted,
+    example: report.example,
+  })
+  area.dataset.tone = decision.verified ? 'match' : 'warning'
+  const headline = element('div', undefined, 'decision')
+  const heading = element('h3', decision.label)
+  heading.id = 'verdictTitle'
+  const explanation = element('p', decision.explanation)
+  explanation.id = 'verdictReason'
+  headline.append(heading, explanation)
+  area.append(headline)
   show('localReport', true)
   show('saveReport', true)
   const line = (label, copy) => {
@@ -470,9 +506,17 @@ function drawReport(report, digest) {
     row.append(element('strong', label), element('span', copy))
     area.append(row)
   }
-  if ($('badge').textContent !== state) area.append(element('h3', 'File checks · ' + state))
-  area.append(element('p', reason))
-  if (report.ai) drawScreen(area, report.ai)
+  const editable = editability(report)
+  if (editable) {
+    const detail = element('p', editable, 'editableInfo')
+    detail.id = 'editability'
+    area.append(detail)
+  }
+  const statusRow = element('div', undefined, 'checkLine statusRow')
+  const fromRegistry = registryStatus && registryStatus !== 'Unavailable'
+  statusRow.append(element('strong', fromRegistry ? 'Registry' : 'File check'), $('badge'))
+  area.append(statusRow)
+  if (fromRegistry && state !== 'Inconclusive') line('File check', state)
   for (const item of comparisons) line(item.label, item.match ? 'Matches' : 'Different')
   if (evidence || format.pdf || $('certificate').files.length) {
     line(
@@ -491,6 +535,7 @@ function drawReport(report, digest) {
     }
   }
   line(format.kind, format.note)
+  if (report.ai) drawScreen(area, report.ai)
   if (fileInfo.hints.length) {
     const more = element('details')
     more.append(
@@ -503,9 +548,13 @@ function drawReport(report, digest) {
     checkedAt: new Date().toISOString(),
     sha256: digest,
     ...report,
+    verdict: decision,
+    editability: editable,
+    registryStatus,
+    signedIssuer,
     ai: report.ai && { ...report.ai, pages: report.ai.pages.map(({ preview, ...page }) => page) },
     scope:
-      'Local file checks only. This is an unsigned summary. Registry status, certificate trust, revocation and issuer identity are not certified.',
+      'Unsigned summary of the checks performed. This report cannot certify issuer identity, current status or the accuracy of document contents.',
   }
 }
 $('saveReport').onclick = () => {
@@ -520,6 +569,7 @@ $('saveReport').onclick = () => {
 }
 $('pickOriginal').onclick = () => $('original').click()
 $('original').onchange = () => {
+  $('trustReference').checked = false
   const file = $('original').files[0]
   if (file) {
     text('originalName', file.name)
@@ -535,33 +585,53 @@ $('clearSignature').onclick = () => {
   resetSignature()
   fileDisplay()
 }
-for (const id of ['detached', 'certificate']) $(id).onchange = () => fileDisplay()
+for (const id of ['detached', 'certificate'])
+  $(id).onchange = () => {
+    refreshTrust(true)
+    fileDisplay()
+  }
+$('trustReference').onchange = () => fileDisplay()
 $('includeRegistry').onchange = () => {
   scope()
   fileDisplay()
   notice()
 }
 $('aiEnabled').onchange = () => fileDisplay()
-$('demoScan').onclick = async () => {
+$('demoScan').onclick = () => tryDemo(false)
+$('demoOriginal').onclick = () => tryDemo(true)
+async function tryDemo(original) {
   resetOriginal()
   resetSignature()
   $('expected').value = ''
   $('includeRegistry').checked = false
   $('aiEnabled').checked = true
   scope()
-  await choose(new File([demoScan], 'ChainVault-edited-example.png', { type: 'image/png' }))
+  const name = original ? 'ChainVault-original-example.png' : 'ChainVault-edited-example.png'
+  await choose(new File([original ? demoOriginal : demoScan], name, { type: 'image/png' }), true)
   if (fileInfo && route === 'verify') $('submit').form.requestSubmit()
 }
-function choose(file) {
+function choose(file, example = false) {
   if (!file) return
   return run(async () => {
-    if (fileInfo) clearFile()
+    if (fileInfo) {
+      // Keep an independently selected original across candidate changes.
+      // Signatures for the previous candidate must never carry over.
+      resetSignature()
+      fileInfo = undefined
+      fileDisplay()
+    }
     fileInfo = await fingerprint(file, route === 'verify')
+    fileInfo.example = example
     fileDisplay()
   })
 }
 $('browse').onclick = () => $('file').click()
-$('file').onchange = () => choose($('file').files[0])
+$('file').onchange = () => {
+  const candidate = $('file').files[0]
+  // Let the browser report a second selection even after an in-place edit.
+  $('file').value = ''
+  choose(candidate)
+}
 $('remove').onclick = () => {
   clearFile()
   notice()
@@ -578,6 +648,7 @@ zone.ondrop = (event) => {
   choose(event.dataTransfer.files[0])
 }
 $('expected').oninput = () => {
+  refreshTrust(true)
   resetPanel()
   notice()
 }
@@ -608,7 +679,10 @@ $('work').onsubmit = (event) => {
       await lookup(digest, '', tx)
     } else {
       const expected = $('expected').value.trim()
-      const original = $('original').files[0]
+      const example = !!(fileInfo?.example && !$('original').files.length && !expected)
+      const original = example
+        ? new File([demoOriginal], 'original-example.png')
+        : $('original').files[0]
       const signature = $('detached').files[0]
       const certificate = $('certificate').files[0]
       const search = $('includeRegistry').checked
@@ -620,10 +694,15 @@ $('work').onsubmit = (event) => {
       }
       const { digest } = fileInfo
       let report = await inspect(fileInfo, { original, expected, signature, certificate })
-      if ($('aiEnabled').checked) {
+      report.example = example
+      report.trusted = !!($('trustReference').checked && !$('trustOption').hidden)
+      const analyze = $('aiEnabled').checked
+      if (analyze || report.format.pdf) {
         text('submit', 'Screening on device…')
         try {
-          report = attachScreen(report, await screen(fileInfo, report.format))
+          const { editableFields, ...ai } = await screen(fileInfo, report.format, analyze)
+          report.editableFields = !!editableFields
+          if (analyze) report = attachScreen(report, ai)
         } finally {
           text('submit', 'Verify document')
         }
@@ -637,6 +716,7 @@ $('work').onsubmit = (event) => {
       try {
         await lookup(digest, expected ? 'Hashes match. ' : '', undefined, true, report)
       } catch (error) {
+        report.registryStatus = 'Unavailable'
         localResult('Registry result unavailable')
         notice(explain(error))
       }
@@ -881,6 +961,7 @@ window.ethereum?.on?.('chainChanged', () => {
 function navigate() {
   run(async () => {
     requestedChain = requestedAddress = null
+    refreshTrust(true)
     const [view, hash, network, address] = (
       location.hash.slice(1) ||
       document.documentElement.dataset.start ||

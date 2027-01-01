@@ -2,7 +2,7 @@ import model from './scan-model.json' with { type: 'json' }
 
 const failed = 'Could not read this file. Try an unlocked PDF, a JPG or a PNG of the page.'
 const unscanned = (message) => ({ status: 'Unavailable', message, pages: [], model: model.version })
-function scan(bytes, mime) {
+function scan(bytes, mime, analyze) {
   return new Promise((resolve) => {
     let worker, url, timer
     function finish(result) {
@@ -26,7 +26,7 @@ function scan(bytes, mime) {
         if (data.type === 'screened') finish(data.result || unscanned(failed))
       }
       const copy = bytes.slice()
-      worker.postMessage({ bytes: copy, mime }, [copy.buffer])
+      worker.postMessage({ bytes: copy, mime, analyze }, [copy.buffer])
     } catch {
       finish(unscanned('The scanner is unavailable in this browser. Other file checks still work.'))
     }
@@ -38,14 +38,14 @@ export function summarize({ pages, total }) {
   if (pages.every((p) => p.status === 'unavailable' && !p.layer))
     return { ...unscanned(failed), pages, total, analyzed }
   const status = flags.some((p) => p.status === 'flag')
-    ? 'Possible local edit'
+    ? 'Texture variation'
     : flags.length
       ? 'Overlapping text'
       : analyzed
         ? 'No edit pattern detected'
         : 'Insufficient detail'
   const message = flags.length
-    ? 'Check the marked area with the issuer. Compression, OCR and legitimate corrections can also cause these patterns.'
+    ? 'Scanners, compression and OCR can cause these patterns on original documents. The highlighted area alone cannot establish an edit.'
     : analyzed
       ? 'The model found no matching texture anomaly in the areas it could assess. A clean scan cannot prove authenticity.'
       : 'The model needs textured paper with dark print. Digital pages, small images and smooth scans may have too little evidence.'
@@ -80,7 +80,7 @@ function dimensions(bytes, mime) {
   return null
 }
 
-export async function screen(file, format) {
+export async function screen(file, format, analyze = true) {
   const mime = format.pdf
     ? 'application/pdf'
     : format.kind === 'PNG'
@@ -98,20 +98,12 @@ export async function screen(file, format) {
     if (dims[0] * dims[1] > 24000000 || Math.max(...dims) > 32767)
       return unscanned('Choose an image under 24 megapixels and 32,768 pixels per side.')
   }
-  const result = await scan(file.bytes, mime)
-  return result.status ? result : summarize(result)
+  const result = await scan(file.bytes, mime, analyze)
+  if (!analyze || result.status) return result
+  return { ...summarize(result), editableFields: result.editableFields }
 }
 
-// Keep visual findings independent from proof of file identity or signatures.
+// A visual finding must not change the document's proof status.
 export function attachScreen(report, ai) {
-  const flag = ai.pages.some((page) => page.status === 'flag' || page.layer)
-  if (!flag || report.state !== 'Inconclusive') return { ...report, ai }
-  return {
-    ...report,
-    ai,
-    state: 'Review needed',
-    tone: 'warning',
-    reason:
-      'A visual check flagged part of this document. Only the issuer can confirm the details.',
-  }
+  return { ...report, ai }
 }

@@ -15,19 +15,19 @@ test('the learned model localizes an edited field and leaves the paired clean im
   assert.equal(edit.status, 'flag')
   assert.ok(edit.x > 53 && edit.x < 86 && edit.y > 51 && edit.y < 66)
   assert.equal(edit.reason, 'smoother')
-  assert.equal(analyze('test/fixtures/scan-clean.png').status, 'clear')
+  assert.equal(analyze('assets/scan-original.png').status, 'clear')
   assert.equal(scanPixels(new Uint8Array(400 * 400).fill(255), 400, 400).status, 'limited')
   assert.equal(scanPixels(new Uint8Array(65 * 300), 65, 300).status, 'limited')
 })
 
-test('visual evidence can prompt review but cannot certify a document or override file evidence', () => {
+test('visual clues cannot change the file evidence', () => {
   const flagged = summarize({ total: 1, pages: [{ page: 1, status: 'flag' }] })
   const skipped = summarize({ total: 1, pages: [{ page: 1, status: 'limited' }] })
   const clear = summarize({ total: 1, pages: [{ page: 1, status: 'clear' }] })
   assert.equal(clear.status, 'No edit pattern detected')
   assert.equal(skipped.status, 'Insufficient detail')
   const noProof = { state: 'Inconclusive' }
-  assert.equal(attachScreen(noProof, flagged).state, 'Review needed')
+  assert.equal(attachScreen(noProof, flagged).state, 'Inconclusive')
   assert.equal(attachScreen(noProof, clear).state, 'Inconclusive')
   assert.equal(attachScreen(noProof, skipped).state, 'Inconclusive')
   for (const state of [

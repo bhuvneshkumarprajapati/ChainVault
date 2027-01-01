@@ -76,7 +76,13 @@ function structure(file) {
       ? 'JPEG extension or image markers do not match.'
       : 'JPEG header and end markers found.'
   }
-  return { kind, note, warning, pdf }
+  let editable = Boolean(part && !warning && kind === ext.toUpperCase())
+  if (kind === 'Other format' && ['txt', 'csv', 'md'].includes(ext) && !head.includes('\0')) {
+    editable = true
+    kind = ext.toUpperCase()
+    note = 'Text document format.'
+  }
+  return { kind, note, warning, pdf, editable }
 }
 export async function inspect(file, { original, expected, signature, certificate } = {}) {
   const format = structure(file)
