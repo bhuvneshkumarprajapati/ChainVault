@@ -8,8 +8,9 @@
   },
   "scripts": {
     "build": "node scripts/build.js",
+    "build:worker": "npm run build && node hosted/build.js",
     "start": "node server/index.js",
-    "test": "npm run build && node --test test/*.test.js",
+    "test": "npm run build:worker && node --test test/*.test.js",
     "test:ui": "playwright test",
     "deploy:local": "node scripts/local.js",
     "demo": "node scripts/serve.js",

@@ -147,7 +147,8 @@
   <p id="receiptNetwork" hidden></p>
   <label>Contract address<input id="address" placeholder="0x…" spellcheck="false"></label>
   <button class="primary full" id="connect">Open registry</button>
-  <details><summary>Deploy a new registry</summary>
+  <details id="newRegistry"><summary>Deploy a new registry</summary>
+    <p id="sepoliaHelp" hidden>Use a test wallet with Sepolia ETH. Confirm chain ID 11155111 in your wallet before approving deployment. Never enter a private key here.</p>
     <p>The selected wallet becomes the only issuer. Deployment requires a transaction and test gas. Save the contract address.</p>
     <button class="outline" id="deploy">Deploy with wallet</button>
   </details>

@@ -523,6 +523,10 @@ $('chainBar').onclick = () =>
 $('viewProof').onclick = () => displayProof(registry.chain, current)
 
 function settings() {
+  const sepolia = location.hash === '#sepolia'
+  $('newRegistry').open = sepolia
+  show('sepoliaHelp', sepolia)
+  text('deploy', sepolia ? 'Deploy on Sepolia' : 'Deploy with wallet')
   $('address').value = requestedAddress || registry.address || ''
   show('receiptNetwork', requestedChain)
   text('receiptNetwork', requestedChain ? 'Receipt network: ' + networks[requestedChain].label : '')
@@ -598,7 +602,21 @@ $('connect').onclick = () =>
   })
 $('deploy').onclick = () =>
   run(async () => {
-    await switchTo(await walletRegistry('', true))
+    const sepolia = location.hash === '#sepolia'
+    if (sepolia) {
+      if (!window.ethereum)
+        throw Error(
+          'Open this link in the MetaMask browser or install a browser wallet with Sepolia enabled.',
+        )
+      const id = await window.ethereum.request({ method: 'eth_chainId' })
+      if (Number(id) !== 11155111)
+        await window.ethereum.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: '0xaa36a7' }],
+        })
+    }
+    await switchTo(await walletRegistry('', true, sepolia ? 11155111 : undefined))
+    if (sepolia) history.replaceState(null, '', '#verify')
     notice('Registry deployed. Save this address for future sessions: ' + registry.address)
   })
 window.ethereum?.on?.('chainChanged', () => {
@@ -618,6 +636,7 @@ function navigate() {
     $('expected').value = ''
     setRoute(Object.hasOwn(views, view) ? view : 'verify')
     if (route === 'audit') await list()
+    if (view === 'sepolia') return settings()
     if (view === 'protocol-architecture') {
       location.replace('odoo.html#protocol-architecture')
       return

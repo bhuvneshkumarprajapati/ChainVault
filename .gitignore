@@ -11,3 +11,7 @@ data/
 *.db
 *.db-*
 backups/
+dist/
+.openai/
+.wrangler/
+.dev.vars*

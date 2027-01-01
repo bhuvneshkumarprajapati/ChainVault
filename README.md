@@ -4,7 +4,7 @@ Issue a document fingerprint, check a file against a registry, and find out whet
 
 **[Download the current project](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip)** · [Original Odoo live demo](https://chainvault.odoo.com/) · [Blockchain guide](docs/blockchain.md) · [Project status](STATUS.md)
 
-The Odoo link shows the original design. The working registry runs from this repository. There is no default public blockchain deployment.
+The Odoo link shows the original design. The registry runs locally or as a [hosted Worker with D1](docs/hosting.md). The hosted instance is owner-only. Its URL and issuer credentials stay private. There is no default public blockchain deployment.
 
 ![ChainVault verification workspace](docs/workspace.png)
 
@@ -56,6 +56,8 @@ These registries are independent. Records do not sync across modes. The selector
 A QR exported from a local file contains only the fingerprint to avoid disclosing your filesystem path. A hosted QR points to the same site. A loopback URL works only on the machine running the server. For use from other devices, host the Node server over HTTPS and generate receipts at that public address. Use the receipt image to look up the current record. The exported JSON contains the signed transaction data.
 
 ### Test network
+
+To open the guided Sepolia setup, append `/#sepolia` to your registry origin, for example [local Sepolia setup](http://127.0.0.1:3100/#sepolia). Choose **Deploy on Sepolia** to request the network switch and review deployment in your own wallet. Opening the page sends no transaction. Use test ETH only. A wallet deployment has a separate history from the shared registry.
 
 1. Use an injected EVM wallet on **Sepolia** (11155111), **Polygon Amoy** (80002) or **local Anvil** (31337). Use test assets only.
 2. Open the registry selector in the top bar. Enter a trusted contract address and click **Open registry**. For a new test registry, expand **Deploy a new registry**, choose **Deploy with wallet** and review the transaction in your wallet.

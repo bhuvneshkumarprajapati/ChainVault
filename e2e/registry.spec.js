@@ -174,3 +174,26 @@ test('concurrent browser tabs cannot issue a duplicate', async ({ context, page 
   await page.goto('/#audit')
   await expect(page.locator('.record')).toHaveCount(1)
 })
+
+test('Sepolia setup requires an explicit click and never deploys on another network', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.calls = []
+    window.ethereum = {
+      request: async ({ method }) => {
+        window.calls.push(method)
+        if (method === 'eth_chainId') return '0x7a69'
+        if (method === 'wallet_switchEthereumChain') return null
+        throw Error('Unexpected signing request')
+      },
+    }
+  })
+  await page.goto('/#sepolia')
+  await expect(page.locator('#deploy')).toHaveText('Deploy on Sepolia')
+  expect(await page.evaluate(() => window.calls)).toEqual([])
+  await page.click('#deploy')
+  await expect(page.locator('#settings .error')).toContainText('Switch your wallet')
+  expect(await page.evaluate(() => window.calls)).toContain('wallet_switchEthereumChain')
+  expect(await page.evaluate(() => window.calls)).not.toContain('eth_sendTransaction')
+})
