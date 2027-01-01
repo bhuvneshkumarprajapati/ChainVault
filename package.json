@@ -21,6 +21,7 @@
   "dependencies": {
     "asn1js": "4.1.0",
     "ethers": "6.18.0",
+    "pdfjs-dist": "6.5.438",
     "pkijs": "4.0.1",
     "qrcode": "1.5.4"
   },

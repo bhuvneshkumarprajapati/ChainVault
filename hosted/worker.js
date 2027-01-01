@@ -425,7 +425,7 @@ export default {
           ...headers,
           'Content-Type': type,
           'Content-Security-Policy':
-            "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; img-src 'self' data:",
+            "default-src 'self'; worker-src blob:; base-uri 'none'; object-src 'none'; form-action 'self'; img-src 'self' data:",
         },
       })
     } catch (e) {

@@ -36,7 +36,7 @@
       <div class="lead">
         <div class="eyebrow"><i data-icon="shield"></i>Blockchain verification</div>
         <h1>Verify documents<br><span>on the blockchain.</span></h1>
-        <p>Check certificates, contracts and IDs without registering them. Compare a trusted original or check a digital signature on your device.</p>
+        <p>Check certificates, contracts and IDs without registering them. Screen scans for possible edits with on-device AI, compare originals or check digital signatures.</p>
         <div class="heroActions">
           <a href="#verify" class="primary"><i data-icon="scan"></i>Quick Verify</a>
           <a class="outline" href="#issue"><i data-icon="plus"></i>Issue a record</a>
@@ -56,7 +56,7 @@
     <div>
       <div id="modeLabel" class="kicker">Quick verify</div>
       <h2 id="title">Verify a document</h2>
-      <p id="subtitle">Check any file without registering it. An original or digital signature helps confirm its source.</p>
+      <p id="subtitle">No original required for AI screening. Confirm authenticity with the issuer or a trusted reference.</p>
     </div>
     <button id="network" class="outline"><span class="dot"></span><span id="networkName">Browser demo</span><i data-icon="down"></i></button>
   </div>
@@ -85,6 +85,15 @@
         <a id="sample" download="sample.pdf" href="assets/sample.pdf">Sample PDF <i data-icon="download"></i></a>
       </div>
       <div id="verifyFields">
+        <div class="scanChoice">
+          <label for="aiEnabled">
+            <input type="checkbox" id="aiEnabled" checked aria-describedby="scanHint">
+            <span>AI edit screening</span>
+            <span class="deviceTag">On device</span>
+          </label>
+          <p id="scanHint">Looks for local edits in JPG, PNG and the first 5 PDF pages. No original needed. Results can be wrong.</p>
+          <button class="text" id="demoScan" type="button"><i data-icon="scan"></i>Try an edited sample</button>
+        </div>
         <div id="originalRow" class="reference">
           <input hidden type="file" id="original" aria-label="Trusted original">
           <button class="outline" id="pickOriginal" type="button"><i data-icon="plus"></i>Compare original</button>
@@ -179,6 +188,7 @@
     <div class="kicker">Questions</div>
     <h2>Using ChainVault</h2>
     <details><summary>Can I check a document without registering it?</summary><p>Yes. Use a trusted original file or its SHA-256 fingerprint to compare exact bytes. Supported PDF signatures and detached CMS signatures can be checked locally. A certificate sent with an untrusted document cannot establish the issuer’s identity. For a photo, scan or unsigned file without a reference, use the issuing institution’s official records to confirm it.</p><a href="#check">Check on this device only</a></details>
+    <details><summary>Can AI tell if a document is genuine?</summary><p>AI compares print and paper texture in neighboring areas. A separate PDF check looks for overlapping text. Scanning, compression and legitimate edits can trigger a warning. A clean result can miss edits and entirely fabricated content. The model was trained on synthetic scans. Check the document number and details on the issuer’s official portal before relying on it.</p></details>
     <details><summary>What does an active result mean?</summary><p>The record exists in the selected registry and has not expired or been revoked. A matching fingerprint confirms the file contents. Check the issuer’s identity independently. An unregistered file may simply belong to a different registry.</p></details>
     <details><summary>How can I try the full workflow?</summary><p>Choose Browser demo from the registry menu to practice. Download the sample PDF, select Issue and choose the file. Save the QR receipt and verify the file. Open Audit log to revoke the entry. Browser demo records remain in this browser profile and can be cleared.</p></details>
     <details><summary>Which blockchain does ChainVault use?</summary><p>The shared registry runs a private Ethereum development chain controlled by its operator. Wallet mode supports Sepolia, Polygon Amoy and local Anvil. Each registry has a separate history. Test networks require a compatible wallet and test tokens.</p><a href="#sepolia">Set up Sepolia</a></details>

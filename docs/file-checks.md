@@ -4,6 +4,8 @@ Open the standalone checker, or open the app at `/#check`. This route starts wit
 
 ## Evidence and trust
 
+- **[AI edit screening](ai-screening.md)** runs on your device for JPG, PNG and the first five PDF pages. It flags some local changes for review. Only trusted evidence can confirm file identity.
+
 - **Original comparison** works for any nonempty digital file up to 25,000,000 bytes. The client computes SHA-256 over the complete bytes. Select a copy obtained independently from the issuer. Choosing the same untrusted file twice proves nothing about its origin.
 - **PDF signatures** are checked using the last recognized four-number ByteRange with one excluded hexadecimal Contents value. The signed range must start at byte zero and finish at the end of the file. Later revisions require review. Supported subfilters are adbe.pkcs7.detached and ETSI.CAdES.detached. The check covers signed bytes. It does not interpret page rendering, evaluate permitted edits, or validate a document timestamp.
 - **Detached signatures** accept a DER CMS SignedData file up to 512 KiB with one signer, embedded signer certificate, detached data and a supported SHA-256, SHA-384 or SHA-512 algorithm. A selected signature takes precedence over PDF signature detection. The client uses PKI.js and Web Crypto.

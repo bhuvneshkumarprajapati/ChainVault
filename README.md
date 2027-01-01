@@ -1,6 +1,6 @@
 # ChainVault
 
-Check an unregistered file against a trusted original, inspect digital signatures, or look up an issued record. ChainVault processes documents on your device.
+Screen a scan for possible edits with on-device AI, compare an unregistered file to a trusted original, check a signature or look up an issued record. ChainVault processes documents on your device.
 
 **[Live Demo](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/)**
 
@@ -12,6 +12,8 @@ The live demo requires the owner’s account. To run your own registry, [downloa
 
 Open **ChainVault-Check.html** from the [project ZIP](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip) in a modern browser. This self-contained checker works offline without an account, Node.js or a wallet. If you have access to the private site, [open device-only checks](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/#check).
 
+**No original?** Leave **AI edit screening** enabled. Select **Try an edited sample** or choose your JPG, PNG or PDF and select **Verify document**. The experimental model checks paper texture on up to five PDF pages. A separate PDF check looks for overlapping text. An orange outline suggests an area to inspect. The model was trained on synthetic scans and can miss edits or flag genuine records. Confirm the details directly with the issuer. See [how the model was tested](docs/ai-screening.md).
+
 1. Select any nonempty file up to 25 MB. For a scanned certificate or photo, obtain the exact original file or its SHA-256 fingerprint directly from the issuing institution.
 2. Choose **Compare original** to select the trusted copy, or paste its fingerprint. Supported PDF signatures are checked automatically. For other signed files, open **Digital signature options** and select a detached CMS signature. You can also supply the signer’s public certificate from a separate, trusted source.
 3. Choose **Verify document**. Leave the registry checkbox off for a device-only comparison. **Save file checks** downloads an unsigned JSON summary. Treat the fingerprint in that report as sensitive.
@@ -22,7 +24,7 @@ Open **ChainVault-Check.html** from the [project ZIP](https://github.com/bhuvnes
 | Mismatch | A supplied reference differs. Even rescanning the same paper changes the file. |
 | Signature intact | The signature matches the signed bytes. The signer’s identity remains unconfirmed. |
 | Signer matched | The signature matches the file and the supplied public signing certificate. |
-| Review needed | A signature, file format or certificate check raised a concern. Ask the issuer before relying on the document. |
+| Review needed | A visual, signature, file format or certificate check raised a concern. Ask the issuer before relying on the document. |
 | Inconclusive | The available evidence cannot establish authenticity. Check the issuer’s official portal or contact the institution. |
 
 File checks and registry status are independent. An unregistered file can match a trusted original. No visual or structural check can prove that a document is genuine. See [supported evidence and limitations](docs/file-checks.md).
@@ -111,7 +113,7 @@ npm run test:ui
 npm audit
 ```
 
-The build compiles both Solidity contracts with solc-js and bundles the client and local chain with esbuild. It writes `app.min.js`, `server/evm.cjs` and a browser-only `.artifacts/ChainVault.html` with embedded assets. Rebuild after source changes. The UI tests start their own local servers and use an ephemeral Anvil chain. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The build compiles both Solidity contracts with solc-js and bundles the client and local chain with esbuild. It writes `app.min.js`, `server/evm.cjs`, `ChainVault-Check.html` and a browser-only `.artifacts/ChainVault.html` with embedded assets. Rebuild after source changes. The UI tests start their own local servers and use an ephemeral Anvil chain. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
 - [server/http.js](server/http.js) serves the same-origin web app and JSON API.
 - [server/store.js](server/store.js) manages SQLite, sessions, records and events.

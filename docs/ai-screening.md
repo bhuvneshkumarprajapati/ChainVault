@@ -1,0 +1,37 @@
+# Local AI edit screening
+
+Open **Quick Verify** or the standalone **ChainVault-Check.html**. Select **Try an edited sample** to screen a fictional record with a replaced score. The example turns registry lookup off. For a file of your own, leave **AI edit screening** checked, select a JPG, PNG or PDF, then select **Verify document**. An original, account and wallet are optional for the offline checker.
+
+## Interpreting the result
+
+| Result | Action |
+| --- | --- |
+| Possible local edit | Inspect the marked area and compare it with the issuer’s records. Paper texture around the print differs from nearby areas. |
+| Overlapping text | Review the PDF text layer. OCR, redaction or corrections may cause overlaps. |
+| No edit pattern detected | The model did not find this kind of edit in the regions it could assess. A fabricated or consistently altered document can still pass. |
+| Insufficient detail | Too few suitable regions. Try a clear scan of the printed page or request a digitally signed original. |
+| Unavailable | Check the file type, dimensions and browser. Protected PDFs may need to be opened by an authorized person first. |
+
+Do not make a decision about a person or reject a document on this result alone. Confirm its number, issuer and relevant fields through an independently located official service. A scan cannot establish who issued a document or whether its contents are true. The visual result is separate from exact matches, digital signatures and registry state.
+
+## Scope and privacy
+
+- A browser worker runs a bundled gradient-boosted decision tree model locally. PDF.js renders up to the first five PDF pages. Pages use a maximum dimension of 1,550 pixels. The scanner has an 18-second time limit. A file can be up to 25 MB. Individual images are limited to 24 megapixels and 32,767 pixels per side.
+- The model looks for inconsistent background texture around printed fields. It examines 32-pixel windows with a 16-pixel stride and compares each to its neighbors. Features include paper brightness, high-frequency residuals, flat regions and edge density. Two adjacent candidate windows must agree before a page is flagged. The outline marks one approximate area per page. A separate deterministic check looks for different overlapping PDF text runs. No signature, stamp, face or identity is recognized by the model.
+- Only the supported regions are screened. White digital backgrounds, handwriting, photos, compression, rescans, rotated text and nonstandard PDF fonts or encodings can reduce coverage. Text-layer analysis can miss some edits, and legitimate OCR can cause false alarms. For Office files, export the relevant page as a PDF or screenshot. Keep the unmodified file for signature verification.
+- Code and model are embedded in both builds. The scanner sends no images to a remote service. The preview stays in memory and is excluded from the downloaded JSON. The report includes a file fingerprint, approximate locations and other file-check results. Keep it private. The separate optional registry lookup can send the file hash. Open `/#check` to start with it off.
+
+## Model and evaluation
+
+CV-Scan-1 uses 54 depth-three boosted trees. The 640 synthetic training pages were generated as 320 clean and edited pairs. They vary simulated noise, lighting, blur, type, compression and the background used to replace one numeric field. The 200 development pages and 200 test pages use distinct random seeds with the **same basic synthetic layout**. No customer documents were used.
+
+The bundled JavaScript model flagged 93 of 100 edited test pages. The highlighted center fell inside the replaced field on 88 of those pages. The model missed 7 edits and flagged 1 of 100 unmodified pages. This measures a narrow simulated task. Real-world performance, multilingual layouts and other forms of fraud have not been validated. No model score represents a probability that a document is fake.
+
+## Reproduce
+
+The checked-in model runs without Python. For the optional model tools, use Node.js, Python, DejaVu fonts in `/usr/share/fonts/truetype/dejavu`, NumPy 2.3.5, Pillow 13.0.0 and scikit-learn 1.8.0. Run from the project root.
+
+- `python -B ml/evaluate.py` evaluates the shipped JavaScript classifier on the 200 test pages without changing it.
+- `python ml/train.py` retrains and replaces `src/scan-model.json`. Use `npm run build:worker` to embed the result.
+- `python ml/example.py` recreates the separate demonstration image and unmodified regression fixture.
+- `npm test` and `npm run test:ui` cover the model, PDF rendering and layout, original comparisons, device-only checks, mobile workflow, downloads and the offline build.

@@ -93,6 +93,7 @@ writeFileSync(
 )
 
 const notices = [
+  'pdfjs-dist/LICENSE',
   'pkijs/LICENSE',
   'asn1js/LICENSE',
   '@peculiar/utils/LICENSE',
@@ -113,7 +114,19 @@ const notices = [
   .replace(/[ \t]+$/gm, '')
   .replaceAll('\r', '')
 
+const scanner = await build({
+  entryPoints: ['src/scan-worker.js'],
+  bundle: true,
+  minify: true,
+  platform: 'browser',
+  format: 'esm',
+  target: 'es2022',
+  write: false,
+  legalComments: 'eof',
+})
 await build({
+  loader: { '.png': 'binary' },
+  define: { __CV_SCAN_WORKER__: JSON.stringify(scanner.outputFiles[0].text) },
   footer: { js: '/* Third-party notices\n' + notices + '\n*/' },
   entryPoints: ['src/app.js'],
   outfile: 'app.min.js',
@@ -131,7 +144,10 @@ const uri = (name, type) => 'data:' + type + ';base64,' + readFileSync(name).toS
 let html = readFileSync('index.html', 'utf8')
   .replace(
     '<head>',
-    () => '<head>\n<!--\n' + readFileSync('assets/Manrope-LICENSE.txt', 'utf8').replaceAll('--', '- -') + '\n-->',
+    () =>
+      '<head>\n<!--\n' +
+      readFileSync('assets/Manrope-LICENSE.txt', 'utf8').replaceAll('--', '- -') +
+      '\n-->',
   )
   .replace(
     '<link rel="stylesheet" href="app.css">',

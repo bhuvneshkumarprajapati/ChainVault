@@ -1619,3 +1619,92 @@ footer a {
     padding: 8px;
   }
 }
+
+.scanChoice,
+.scanReport {
+  padding: 15px 17px;
+  margin: 6px 0 20px;
+  border: 1px solid #55457b;
+  border-radius: 14px;
+  background: #2e2547;
+}
+.scanChoice label {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #f7f4ff;
+}
+#aiEnabled {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: #c6b2ff;
+}
+.deviceTag {
+  color: #c9f1df;
+  font-size: .8125rem;
+  font-weight: 600;
+  margin-left: auto;
+}
+.scanChoice p,
+#localReport .scanReport p {
+  font-size: .9375rem;
+  color: #e0d9f5;
+  line-height: 1.55;
+  margin: 6px 0 0;
+}
+#demoScan {
+  margin-top: 9px;
+  font-size: .9375rem;
+  padding: 0;
+  color: #d2c1ff;
+}
+#demoScan:hover {
+  text-decoration: underline;
+}
+.scanLabel {
+  font-size: .875rem;
+  color: #c9b5ff;
+  font-weight: 700;
+}
+.scanReport h4 {
+  font-size: 1.125rem;
+  margin: 2px 0;
+}
+.scanReport img {
+  display: block;
+  max-height: 330px;
+  max-width: 100%;
+  margin: 12px auto;
+  border-radius: 5px;
+}
+#localReport .scanReport .scanCount {
+  font-size: .875rem;
+  color: #c8c0dd;
+}
+.scanReport[data-flag='yes'] {
+  border-color: #976442;
+  background: #342632;
+}
+.scanReport[data-flag='yes'] h4,
+#localReport .scanFinding {
+  color: #ffdaa8;
+}
+#localReport .scanReport summary {
+  padding-bottom: 0;
+  color: #e1d6ff;
+  font-size: .875rem;
+}
+@media (max-width: 480px) {
+  .scanChoice, .scanReport {
+    padding: 12px;
+  }
+  .deviceTag {
+    display: none;
+  }
+}

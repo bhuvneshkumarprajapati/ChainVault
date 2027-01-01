@@ -1,6 +1,8 @@
 import { sharedRegistry } from './shared.js'
 import './icons.js'
 import { browserRegistry, walletRegistry, networks } from './registry.js'
+import { screen, attachScreen } from './screen.js'
+import demoScan from '../assets/scan-demo.png'
 import { inspect } from './inspect.js'
 import { status, normalize, fingerprint, issuable } from './model.js'
 import { download, linkFor } from './receipt.js'
@@ -47,7 +49,7 @@ const pageSize = 8
 const views = {
   verify: [
     'Verify a document',
-    'Check any file without registering it. An original or digital signature helps confirm its source.',
+    'No original required for AI screening. Confirm authenticity with the issuer or a trusted reference.',
   ],
   issue: ['Issue a record', 'Register a document fingerprint and download a QR receipt.'],
   audit: [
@@ -194,7 +196,7 @@ function renderResult(hash, state, description, record, tx, report = null) {
   show('share', record && (registry.shared || registry.address) && location.protocol !== 'file:')
   show('copy', true)
   if (matchMedia('(max-width:850px)').matches && state !== 'Preview')
-    $('result').scrollIntoView({ block: 'nearest' })
+    $('result').scrollIntoView({ block: 'start' })
 }
 
 async function lookup(hash, comparison = '', tx, track = false, report = null) {
@@ -230,6 +232,7 @@ function fileDisplay() {
       ? 'Expected SHA-256 fingerprint (optional)'
       : 'Or enter a SHA-256 fingerprint',
   )
+  show('demoScan', !fileInfo)
   show('remove', fileInfo)
   resetPanel()
   if (fileInfo)
@@ -360,7 +363,7 @@ async function run(task) {
   if (modal) modal.querySelector('.error').textContent = 'Working…'
   const button = $('submit')
   const timer = setTimeout(() => {
-    button.textContent = 'Working…'
+    if (button.textContent !== 'Screening on device…') button.textContent = 'Working…'
   }, 180)
   try {
     await task()
@@ -384,6 +387,78 @@ async function run(task) {
   }
 }
 
+function drawScreen(area, ai) {
+  const block = element('section', undefined, 'scanReport')
+  block.id = 'scanReport'
+  block.dataset.flag = ai.pages.some((p) => p.status === 'flag' || p.layer) ? 'yes' : 'no'
+  block.append(
+    element('div', 'AI edit screening', 'scanLabel'),
+    element('h4', ai.status),
+    element('p', ai.message),
+  )
+  if (ai.total) {
+    const rest = ai.total - ai.pages.length
+    block.append(
+      element(
+        'p',
+        'Texture assessed on ' +
+          ai.analyzed +
+          ' of ' +
+          ai.total +
+          (ai.total === 1 ? ' page.' : ' pages.') +
+          (rest ? ' Only the first 5 pages were opened.' : ''),
+        'scanCount',
+      ),
+    )
+  }
+  function locationName(spot) {
+    const vertical = spot.y < 34 ? 'top' : spot.y > 66 ? 'bottom' : 'middle'
+    const horizontal = spot.x < 34 ? 'left' : spot.x > 66 ? 'right' : 'center'
+    return vertical + ' ' + horizontal
+  }
+  for (const page of ai.pages) {
+    const label = 'Page ' + page.page + ' · '
+    if (page.status === 'flag') {
+      const reason = {
+        smoother: 'Smoother paper texture near the print',
+        rougher: 'Rougher paper texture near the print',
+        different: 'Uneven paper texture near the print',
+      }[page.reason]
+      block.append(element('p', label + reason + ' (' + locationName(page) + ').', 'scanFinding'))
+    } else if (page.status === 'unavailable')
+      block.append(element('p', label + 'Could not render this page.'))
+    else if (page.status === 'limited' && ai.pages.length > 1)
+      block.append(element('p', label + 'Too little texture to assess.'))
+    if (page.layer)
+      block.append(
+        element(
+          'p',
+          label + 'PDF layout check found overlapping text (' + locationName(page.layer) + ').',
+          'scanFinding',
+        ),
+      )
+    if (page.preview) {
+      const preview = element('img')
+      preview.alt = 'Page ' + page.page + ' with the suggested review area outlined in orange'
+      const reader = new FileReader()
+      reader.onload = () => {
+        preview.src = reader.result
+      }
+      reader.readAsDataURL(page.preview)
+      block.append(preview)
+    }
+  }
+  const note = element('details')
+  note.append(
+    element('summary', 'How to read this check'),
+    element(
+      'p',
+      'The experimental model compares paper texture around print with neighboring areas. It learned from synthetic scans. A separate PDF layout check looks for overlapping text. Entirely fabricated content or consistent edits can pass both checks. Confirm the document number on the issuer’s official portal.',
+    ),
+  )
+  block.append(note)
+  area.append(block)
+}
 function drawReport(report, digest) {
   const area = $('localReport')
   const { state, tone, reason, format, evidence, comparisons } = report
@@ -395,7 +470,9 @@ function drawReport(report, digest) {
     row.append(element('strong', label), element('span', copy))
     area.append(row)
   }
-  area.append(element('h3', 'File checks · ' + state), element('p', reason))
+  if ($('badge').textContent !== state) area.append(element('h3', 'File checks · ' + state))
+  area.append(element('p', reason))
+  if (report.ai) drawScreen(area, report.ai)
   for (const item of comparisons) line(item.label, item.match ? 'Matches' : 'Different')
   if (evidence || format.pdf || $('certificate').files.length) {
     line(
@@ -426,6 +503,7 @@ function drawReport(report, digest) {
     checkedAt: new Date().toISOString(),
     sha256: digest,
     ...report,
+    ai: report.ai && { ...report.ai, pages: report.ai.pages.map(({ preview, ...page }) => page) },
     scope:
       'Local file checks only. This is an unsigned summary. Registry status, certificate trust, revocation and issuer identity are not certified.',
   }
@@ -463,9 +541,20 @@ $('includeRegistry').onchange = () => {
   fileDisplay()
   notice()
 }
+$('aiEnabled').onchange = () => fileDisplay()
+$('demoScan').onclick = async () => {
+  resetOriginal()
+  resetSignature()
+  $('expected').value = ''
+  $('includeRegistry').checked = false
+  $('aiEnabled').checked = true
+  scope()
+  await choose(new File([demoScan], 'ChainVault-edited-example.png', { type: 'image/png' }))
+  if (fileInfo && route === 'verify') $('submit').form.requestSubmit()
+}
 function choose(file) {
   if (!file) return
-  run(async () => {
+  return run(async () => {
     if (fileInfo) clearFile()
     fileInfo = await fingerprint(file, route === 'verify')
     fileDisplay()
@@ -530,7 +619,15 @@ $('work').onsubmit = (event) => {
         return
       }
       const { digest } = fileInfo
-      const report = await inspect(fileInfo, { original, expected, signature, certificate })
+      let report = await inspect(fileInfo, { original, expected, signature, certificate })
+      if ($('aiEnabled').checked) {
+        text('submit', 'Screening on device…')
+        try {
+          report = attachScreen(report, await screen(fileInfo, report.format))
+        } finally {
+          text('submit', 'Verify document')
+        }
+      }
       const localResult = (msg) =>
         renderResult(digest, report.state, msg + ' · SHA-256', null, null, report)
       if (!search || report.state === 'Mismatch') {

@@ -26,12 +26,17 @@ for (const width of [390, 1366]) {
   test('browser workflow at ' + width + 'px', async ({ page }) => {
     const errors = []
     const traffic = []
+    // Chromium exposes worker startup as a GET, even for a memory-only URL.
+    const workers = new Set()
+    page.on('worker', (worker) => {
+      if (worker.url().startsWith('blob:http://127.0.0.1:18177/')) workers.add(worker.url())
+    })
     page.on('pageerror', (e) => errors.push(e.message))
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
     page.on('request', (r) => {
       if (r.method() !== 'GET' || r.url() !== 'http://127.0.0.1:18177/assets/mark.svg')
-        traffic.push(r.url())
+        traffic.push(r)
     })
     await page.setInputFiles('#file', sample)
     await page.click('#submit')
@@ -58,7 +63,9 @@ for (const width of [390, 1366]) {
     await page.locator('#search button').first().click()
     await page.click('.record')
     await revoke(page)
-    expect(traffic).toEqual([])
+    expect(workers.size).toBe(3)
+    const external = traffic.filter((r) => r.method() !== 'GET' || !workers.has(r.url()))
+    expect(external.map((r) => r.url())).toEqual([])
     await page.goto(decoded.data)
     await page.reload()
     await expect(page.locator('#badge')).toHaveText('Revoked')

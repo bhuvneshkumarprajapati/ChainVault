@@ -82,7 +82,7 @@ async function serveFile(url, res, enabled) {
         .replace('<html lang="en">', '<html lang="en" data-registry="server">')
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:",
+      "default-src 'self'; worker-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:",
     )
   }
   res.setHeader('Content-Type', types[name.split('.').pop()])
