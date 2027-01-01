@@ -1898,3 +1898,35 @@ footer a {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+
+#localReport .qrReport {
+  padding: 16px;
+  background: #29203f;
+  border: 1px solid #51426a;
+  border-radius: 14px;
+  margin: 14px 0;
+}
+#localReport .qrReport[data-conflict="yes"] {
+  border-color: #c68c57;
+}
+#localReport .qrReport h4 {
+  font-size: 1rem;
+  margin: 0 0 6px;
+  color: #f4edff;
+}
+#localReport .qrReport strong {
+  display: block;
+  margin-top: 14px;
+  color: #e5d7ff;
+}
+#localReport .qrReport p {
+  margin: 5px 0 10px;
+  font-size: .89rem;
+}
+#localReport .qrReport img {
+  display: block;
+  margin: 12px auto 0;
+  width: min(100%, 360px);
+  height: auto;
+  image-rendering: pixelated;
+}

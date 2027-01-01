@@ -12,6 +12,7 @@
 | [On-device AI screening](docs/ai-screening.md) | Experimental | JPEG, PNG, all PDF pages, PDF text overlaps and highlighted region. Synthetic evaluation only. |
 | Unregistered file checks | Working | Offline comparisons, signed PDF coverage, signer certificate comparison, detached CMS, altered files and inconclusive results |
 | Document workflow | Working | SHA-256 in the browser, public lookup, duplicate protection, expiry and issuer-only revocation |
+| Document QR checks | Local only | On-device reading, small-code retry, matching and conflicting identifiers, mobile preview and private export. Official DigiLocker record lookup is not connected. |
 | Receipts | Working | PNG and QR generation, lookup in another browser profile, recheck after revocation |
 | Audit log | Working | Issuer-specific records, fingerprint search and JSON event export |
 | Contact and inbox | Working | Private storage, validation, recipient isolation, resolution and reopening |
@@ -25,7 +26,7 @@
 
 ## Checks
 
-46 Node checks and 25 browser scenarios passed. Node tests cover hosted Worker replay and issuer permissions, file handling, Ethereum contract rules, the REST API, issuer isolation, credential management, expiration and SQLite recovery. Playwright scenarios cover mobile and desktop workflows, QR decoding, a separate verifier profile, server outages, the offline build, navigation and concurrent issuance. See [setup and test commands](README.md) and [backend operations](docs/backend.md) and [private hosting](docs/hosting.md).
+49 Node checks and 26 browser scenarios passed. Node tests cover hosted Worker replay and issuer permissions, file handling, Ethereum contract rules, the REST API, issuer isolation, credential management, expiration and SQLite recovery. Playwright scenarios cover mobile and desktop workflows, QR decoding, a separate verifier profile, server outages, the offline build, navigation and concurrent issuance. See [setup and test commands](README.md) and [backend operations](docs/backend.md) and [private hosting](docs/hosting.md).
 
 The shared registry checks its database against a [local Ethereum contract](docs/blockchain.md). The backend operator controls both. Offline browser storage and the optional wallet registry have separate histories. A fingerprint match alone does not establish authorship. No independent security audit, real-wallet remote testnet run or public deployment has been completed.
 

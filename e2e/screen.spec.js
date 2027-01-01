@@ -8,8 +8,8 @@ const sample = 'assets/scan-demo.png'
 const clean = 'assets/scan-original.png'
 
 // A small fixture with known image dimensions, no linked resources.
-function pdfFixture(pages, layer = false, formFlags = null) {
-  const { width: w, height: h, data } = PNG.sync.read(readFileSync(sample))
+function pdfFixture(pages, layer = false, formFlags = null, image = readFileSync(sample)) {
+  const { width: w, height: h, data } = PNG.sync.read(image)
   const pixels = deflateSync(data.filter((_, i) => i % 4 === 0)).toString('latin1')
   const ops =
     typeof layer === 'string'
@@ -405,8 +405,60 @@ test('one PDF distinguishes a covered replacement, OCR and a printed signature c
     await page.setInputFiles('#file', pdfFixture(1, ops))
     await expect(page.locator('#verdictTitle')).toHaveText(label)
   }
-  await expect(page.locator('#localReport .digiLink')).toHaveAttribute(
-    'href',
-    'https://verify.digilocker.gov.in/',
+  await expect(page.locator('#localReport')).toContainText('No readable QR code found.')
+})
+
+test('one PDF cross-checks QR details, protects the crop and catches copied IDs without contacting a service', async ({
+  page,
+}) => {
+  await page.goto('/#verify')
+  await page.setViewportSize({ width: 390, height: 850 })
+  const sent = []
+  page.on('request', (r) => {
+    if (/^https?:/.test(r.url()) && !r.url().endsWith('mark.svg')) sent.push(r.url())
+  })
+  await page.context().setOffline(true)
+  const qr = await QRCode.toBuffer(
+    'https://digilocker.gov.in/verify?certno=CERT-734321&rollNo=775536',
+    { width: 610, margin: 4 },
   )
+  const make = (id, width = 86) =>
+    pdfFixture(
+      1,
+      'q ' +
+        width +
+        ' 0 0 ' +
+        width +
+        ' 56 165 cm /I Do Q BT /F1 12 Tf 20 90 Td (Certificate No. ' +
+        id +
+        ') Tj ET BT /F1 12 Tf 20 60 Td (Roll No. 775536) Tj ET',
+      null,
+      qr,
+    )
+  await page.setInputFiles('#file', make('CERT-734321'))
+  await expect(page.locator('#verdictTitle')).toHaveText('QR details match')
+  await expect(page.locator('#qrReport')).toContainText('DigiLocker record not checked')
+  await expect(page.locator('#qrReport')).toContainText('certificate number and roll number')
+  await expect(page.locator('#qrReport img')).toHaveCount(0)
+  await page.click('#qrReport summary')
+  await expect(page.locator('#qrReport img')).toBeVisible()
+  await expect(page.locator('#qrReport .digiLink')).toHaveAttribute(
+    'href',
+    'https://www.digilocker.gov.in/web/about/faq',
+  )
+  if (process.env.CV_CAPTURE)
+    await page.locator('#result').screenshot({ path: '/workspace/scratch/cv-qr-preview.png' })
+  const download = page.waitForEvent('download')
+  await page.click('#saveReport')
+  const content = readFileSync(await (await download).path(), 'utf8')
+  expect(content).not.toMatch(/734321|775536|qrPreviews|data:image|digilocker.gov.in/)
+  expect(JSON.parse(content).qrCheck.officialCheck).toBe(false)
+  await page.setInputFiles('#file', make('CERT-234891', 28))
+  await expect(page.locator('#verdictTitle')).toHaveText('QR details differ')
+  await expect(page.locator('#qrReport')).toContainText('Different certificate number')
+  await expect(page.locator('#qrReport img')).toHaveCount(0)
+  await page.setInputFiles('#file', 'test/fixtures/signed.pdf')
+  await expect(page.locator('#verdictTitle')).toHaveText('Unchanged since signing')
+  await expect(page.locator('#qrReport')).toHaveCount(0)
+  expect(sent).toEqual([])
 })

@@ -28,7 +28,15 @@ Only the two pinned roots establish trust. Extra CA certificates from the bundle
 
 The signer’s name and organization are displayed locally when available and excluded from the downloaded summary. Confirm that the signer is authorized by the named institution. A certificate issued to a different person may also have a valid trust chain. The check does not verify revocation, trusted timestamps, Indian legal status or board enrollment. Unsupported signature formats, missing certificates and expired paths can prevent a result for a genuine file. The app checks the last supported signature and does not reconstruct missing history. A missing or invalid signature alone cannot prove fraud.
 
-For printed or QR-only documents, use the [official DigiLocker verifier](https://verify.digilocker.gov.in/) and match the returned name, certificate number and other fields. The link opens only on request. No file, hash or QR data goes with it.
+## QR checks
+
+In **Single file**, the app attempts to read QR codes on each rendered PDF page. The scanner checks up to four codes per page and retries up to four small square image regions at higher resolution. A scan can still miss a blurred, dense or damaged code. The app compares explicit, unambiguous certificate numbers, roll numbers and document URIs on the same page, using PDF text and supported text, JSON, XML or URL fields. Images alone supply no PDF text. Text extraction can be incomplete or contain hidden OCR. The scanner cannot decode every proprietary or encrypted payload.
+
+The [DigiLocker partner resource center](https://apisetu.gov.in/digilocker) documents the issuer URI structure and XML certificate fields. These formats inform local comparisons. They do not establish a universal DigiLocker QR format. An official-looking link, matching identifiers or the mere presence of a code cannot prove that a document is genuine. The application never follows a scanned URL. An intact signature with a supported signer path covers the QR as part of the signed PDF. It does not independently authenticate the QR payload or validate the board’s claim.
+
+**Official record verification is not connected.** The [NAD verifier workflow](https://nad.digilocker.gov.in/Verifier) requires verifier onboarding and consent. The app calls no private DigiLocker endpoints. For a secure DigiLocker QR, select **Show QR for mobile scan** and use the [official DigiLocker app](https://www.digilocker.gov.in/web/about/faq). Check that the returned name, number, marks and issuing institution agree. A valid QR can be copied to another document.
+
+The QR reader keeps a local image crop of at most two codes on each of the first two pages with readable codes. A crop can contain sensitive information. It is displayed only on request. The JSON summary omits raw values, decoded links and crops, and explicitly records `officialCheck: false`.
 
 The file checker never contacts an issuer or certificate service automatically. If an unsigned scan lacks a trusted reference, verify its document number and details directly with the issuing institution. An image of a signature or stamp cannot be validated as a digital signature.
 

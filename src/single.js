@@ -1,3 +1,4 @@
+import { qrSummary } from './qr.js'
 import { inspect } from './inspect.js'
 import { screen } from './screen.js'
 import { verdict } from './verdict.js'
@@ -20,6 +21,7 @@ export function assess({ format, evidence, ai, tracked }) {
   const incomplete = (msg) => outcome('Check incomplete', 'neutral', msg)
   const changed = (label, msg) => outcome(label, 'warning', msg)
   const pages = ai?.pages || []
+  const qr = qrSummary(pages, evidence)
   const changedPage = pages.find((p) => p.changed)
   if (evidence?.integrity === 'mismatch')
     return changed(
@@ -41,6 +43,17 @@ export function assess({ format, evidence, ai, tracked }) {
         )
       : incomplete('The Word revision history could not be read.')
   }
+  if (qr.conflict && (!evidence || evidence.integrity === 'intact')) {
+    return changed(
+      'QR details differ',
+      'On page ' +
+        qr.conflict.page +
+        ', the ' +
+        qr.conflict.differences.join(' and ') +
+        (qr.conflict.differences.length === 1 ? ' differs' : ' differ') +
+        ' between the QR code and the PDF. Check the issuer’s record before relying on this document.',
+    )
+  }
   if (evidence?.integrity === 'intact') {
     const earlier =
       changedPage || ai?.revision?.changedCount
@@ -50,7 +63,10 @@ export function assess({ format, evidence, ai, tracked }) {
       return outcome(
         'Digital signature verified',
         'signature',
-        'This PDF is unchanged since signing. The signer’s certificate chains to ' +
+        (qr.inSignedPdf
+          ? 'The signed PDF, including its QR code, is unchanged. '
+          : 'This PDF is unchanged since signing. ') +
+          'The signer’s certificate chains to ' +
           evidence.chain.root +
           '. Check that the signer below is your issuer. Revocation was not checked.' +
           earlier,
@@ -99,7 +115,9 @@ export function assess({ format, evidence, ai, tracked }) {
         overlay.page +
         ' draws a light box over existing text, then prints different text in the same place. This can be a legitimate correction. Confirm the field with the issuer.',
     )
-  const patch = pages.find((p) => p.patch && p.band && p.status === 'flag' && !p.qr)
+  const patch = pages.find(
+    (p) => p.patch && p.band && p.status === 'flag' && !(p.patchIsQR ?? p.qr),
+  )
   if (patch)
     return changed(
       'Possible text replacement',
@@ -115,6 +133,23 @@ export function assess({ format, evidence, ai, tracked }) {
       'Page ' +
         claim.page +
         ' mentions a digital signature, but the PDF has no supported signature to verify. Printing or exporting can remove it. Try the file downloaded directly from DigiLocker or your board.',
+    )
+  if (qr.match)
+    return outcome(
+      'QR details match',
+      'neutral',
+      'The ' +
+        qr.match.matches.join(' and ') +
+        (qr.match.matches.length === 1 ? ' matches' : ' match') +
+        ' the text on page ' +
+        qr.match.page +
+        '. Matching values can be copied. DigiLocker has not confirmed the record.',
+    )
+  if (qr.count && format.kind === 'PDF')
+    return outcome(
+      'QR needs issuer verification',
+      'neutral',
+      'A QR code was read, but the PDF does not provide enough evidence to confirm its origin. Use the DigiLocker mobile scanner for a secure DigiLocker code.',
     )
   if (pages.every((p) => p.status === 'limited' && !p.textLayout))
     return outcome(
@@ -133,7 +168,9 @@ export function withRegistry(report, registryStatus, signedIssuer) {
   const localDecision = report.localDecision || report.decision
   const proof = verdict(report, { registryStatus, signedIssuer })
   const decision =
-    registryStatus === 'Unregistered' || registryStatus === 'Unavailable'
+    report.qrCheck?.conflict ||
+    registryStatus === 'Unregistered' ||
+    registryStatus === 'Unavailable'
       ? localDecision
       : { ...proof, tone: proof.verified ? 'match' : 'warning' }
   return {
@@ -156,6 +193,7 @@ export async function inspectSingle(file, onProgress) {
     const { editableFields, ...ai } = await screen(file, format, true, onProgress)
     report.editableFields = !!editableFields
     report.ai = ai
+    report.qrCheck = qrSummary(ai.pages, report.evidence)
   }
   const decision = assess(report)
   return {

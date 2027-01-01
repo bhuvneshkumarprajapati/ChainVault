@@ -3,11 +3,14 @@
 // same position qualifies. Invisible OCR and text overlap alone do not.
 export function watchPaint(ops) {
   let state = { fill: '#000000', mode: 0, opaque: true }
+  const images = []
   const stack = [],
     events = []
   function observe(index, { fnArray, argsArray }) {
     const fn = fnArray[index],
       args = argsArray[index]
+    if ((fn === ops.paintImageXObject || fn === ops.paintInlineImageXObject) && images.length < 128)
+      images.push(index)
     if (fn === ops.save || fn === ops.paintFormXObjectBegin) stack.push({ ...state })
     else if (fn === ops.restore || fn === ops.paintFormXObjectEnd)
       state = stack.pop() || { opaque: false }
@@ -62,6 +65,25 @@ export function watchPaint(ops) {
         }
       } else disabled = true
       return true
+    },
+    squares(boxes, viewport) {
+      if (!boxes) return []
+      const result = []
+      for (const i of images) {
+        if (i >= boxes.length || boxes.isEmpty(i)) continue
+        const w = (boxes.maxX(i) - boxes.minX(i)) * viewport.width
+        const h = (boxes.maxY(i) - boxes.minY(i)) * viewport.height
+        if (Math.min(w, h) < 24 || Math.max(w, h) > 390 || Math.abs(w - h) > 0.19 * Math.max(w, h))
+          continue
+        result.push({
+          x: boxes.minX(i) * viewport.width + w / 2,
+          y: boxes.minY(i) * viewport.height + h / 2,
+          w,
+          h,
+        })
+        if (result.length === 4) break
+      }
+      return result
     },
     result(boxes) {
       if (disabled || !boxes) return null

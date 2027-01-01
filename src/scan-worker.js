@@ -2,7 +2,7 @@
 import 'pdfjs-dist/build/pdf.worker.mjs'
 import { getDocument, OPS } from 'pdfjs-dist/build/pdf.mjs'
 import { watchPaint } from './overlay.js'
-import jsQR from 'jsqr'
+import { readCodes } from './qr-scan.js'
 import { previousRevision, visuallyChanged } from './revision.js'
 import { scanPixels, overlap } from './scan.js'
 
@@ -34,7 +34,16 @@ function surface(width, height) {
   return ctx
 }
 
-async function inspectPage(ctx, page, layer, allowPreview = true, overlay = null) {
+async function inspectPage(
+  ctx,
+  page,
+  layer,
+  allowPreview = true,
+  overlay = null,
+  printed = '',
+  pdf = null,
+  allowCrop = true,
+) {
   const { width: w, height: h } = ctx.canvas
   const data = ctx.getImageData(0, 0, w, h).data
   const gray = new Uint8Array(w * h)
@@ -43,12 +52,7 @@ async function inspectPage(ctx, page, layer, allowPreview = true, overlay = null
     gray[i] = (77 * data[a] + 150 * data[a + 1] + 29 * data[a + 2]) >> 8
   }
   const result = { page, ...scanPixels(gray, w, h), layer }
-  // Never retain the QR payload or follow a link in an untrusted file.
-  try {
-    result.qr = !!jsQR(data, w, h, { inversionAttempts: 'dontInvert' })
-  } catch {
-    /* Decoding is optional. */
-  }
+  Object.assign(result, await readCodes(ctx, data, printed, allowCrop, pdf, result.patch))
   if (overlay) result.overlay = overlay
   const spot = overlay || result.patch || (result.status === 'flag' ? result : layer)
   if (spot && allowPreview) {
@@ -154,11 +158,13 @@ async function pdf(bytes, analyze) {
       }
     }
     const pages = []
-    let previews = 0
+    let previews = 0,
+      qrPages = 0
     for (let n = 1; n <= doc.numPages; n++) {
       self.postMessage({ type: 'progress', page: n, total: doc.numPages })
       let page
       let layer = null,
+        printed = '',
         signingText = false,
         textLayout = false
       try {
@@ -171,7 +177,7 @@ async function pdf(bytes, analyze) {
         try {
           const text = await page.getTextContent()
           layer = overlap(text.items, viewport) || false
-          const printed = text.items
+          printed = text.items
             .slice(0, 5000)
             .map((v) => v.str?.slice(0, 192))
             .join(' ')
@@ -193,7 +199,18 @@ async function pdf(bytes, analyze) {
           operationsFilter: paint.filter,
         }).promise
         const overlay = paint.result(page.recordedBBoxes)
-        const result = await inspectPage(ctx, n, layer, previews < 2, overlay)
+        const squares = paint.squares(page.recordedBBoxes, viewport)
+        const result = await inspectPage(
+          ctx,
+          n,
+          layer,
+          previews < 2,
+          overlay,
+          printed,
+          { page, viewport, squares },
+          qrPages < 2,
+        )
+        if (result.qr) qrPages++
         if (result.preview) previews++
         result.textLayout = textLayout
         if (signingText) result.signingText = true

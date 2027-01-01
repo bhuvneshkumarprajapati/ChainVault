@@ -14,10 +14,15 @@ Open **ChainVault-Check.html** from the [project ZIP](https://github.com/bhuvnes
 
 Choose a PDF, JPG, PNG or DOCX up to 25 MB under **Single file**. Selecting or dropping the file starts the check. **Try signed PDF** and **Try changed PDF** use one example at a time. The second sample changes one digit after signing. Both run through the same checks as your file.
 
-**DigiLocker or board PDF** — Choose the issued download directly. The local check includes two [India CCA roots](https://cca.gov.in/root_certificate.html) and 40 intermediate certificates. If your copy is a scan or contains only a secure QR code, check it on [DigiLocker’s official verifier](https://verify.digilocker.gov.in/). ChainVault never forwards the file there. [Certificate checks and limitations](docs/file-checks.md#india-cca-certificate-paths)
+**DigiLocker or board PDF** — Choose the issued download. ChainVault checks the digital signature using two [India CCA roots](https://cca.gov.in/root_certificate.html) and 40 intermediate certificates. It also scans PDF pages for QR codes and compares readable identifiers with text on the same page. The automatic check runs locally without an account or second upload.
+
+ChainVault does not query DigiLocker. To check a secure code, select **Show QR for mobile scan** and use the [DigiLocker app’s QR scanner](https://www.digilocker.gov.in/web/about/faq). Match the details it returns with the certificate. [What the QR check covers](docs/file-checks.md#qr-checks)
 
 | Document result | Meaning |
 | --- | --- |
+| QR details differ | At least one comparable identifier differs. Check the certificate number, roll number or document URI with the issuer. |
+| QR details match | Readable identifiers agree on that page. Both can be copied, so a match cannot prove authenticity. |
+| QR needs issuer verification | A code was read without enough local evidence to authenticate it. Use the issuing service to verify it. |
 | Digital signature verified | The signed content is intact and the signer’s current certificate path leads to a bundled CCA India root. Check the displayed signer against the expected board. Revocation is unknown. |
 | Printed signature only | The page mentions a signature, but the file has no supported embedded signature. Download the PDF directly from the issuer. |
 | Text replacement detected | The PDF draws different text over a covered field. This can be a legitimate correction. |

@@ -158,10 +158,7 @@ function resetPanel() {
   if (single) {
     text('resultTitle', 'Document result')
     text('emptyTitle', 'Ready to check')
-    text(
-      'emptyCopy',
-      'Choose a file to check for text replacements, changed pages and digital signatures.',
-    )
+    text('emptyCopy', 'Choose a file to check digital signatures, QR details and signs of editing.')
   }
   show('details', false)
   show('empty', true)
@@ -545,6 +542,120 @@ function drawScreen(area, ai) {
   details.append(element('summary', 'Visual details · AI screening'), block)
   area.append(details)
 }
+// Show only the original crop, on demand. Never open an embedded URL.
+function drawQR(area, report, line) {
+  const ai = report.ai
+  if (!ai?.total || (report.format.kind !== 'PDF' && !report.qrCheck?.count)) return
+  const summary = report.qrCheck
+  const scanned = ai.pages.filter((p) => p.qr)
+  const incomplete = ai.pages.some((p) => p.qrError) || !pageCoverage(ai).complete
+  if (!scanned.length) {
+    line(
+      'QR code',
+      incomplete
+        ? 'Scan incomplete. No readable code found on checked pages.'
+        : 'No readable QR code found.',
+    )
+    return
+  }
+  const panel = element('section', undefined, 'qrReport')
+  panel.id = 'qrReport'
+  const pages =
+    scanned
+      .slice(0, 8)
+      .map((p) => p.page)
+      .join(', ') + (scanned.length > 8 ? '…' : '')
+  const title =
+    summary.count +
+    ' QR code' +
+    (summary.count === 1 ? '' : 's') +
+    ' read · ' +
+    (scanned.length === 1 ? 'Page ' : 'Pages ') +
+    pages
+  panel.append(element('h4', title))
+  if (summary.inSignedPdf)
+    panel.append(
+      element(
+        'p',
+        'The PDF signature covers the QR code. This confirms its integrity within this PDF.',
+      ),
+    )
+  if (summary.conflict) {
+    panel.dataset.conflict = 'yes'
+    panel.append(
+      element(
+        'p',
+        'Page ' +
+          summary.conflict.page +
+          ' · Different ' +
+          summary.conflict.differences.join(' and ') +
+          '. Check this field before using the document.',
+      ),
+    )
+  } else if (summary.match) {
+    panel.append(
+      element(
+        'p',
+        'Page ' +
+          summary.match.page +
+          ' · Matching ' +
+          summary.match.matches.join(' and ') +
+          '. Other details may differ.',
+      ),
+    )
+  } else {
+    panel.append(
+      element(
+        'p',
+        'No unambiguous certificate number, roll number or document URI could be compared on the same page.',
+      ),
+    )
+  }
+  if (incomplete) panel.append(element('p', 'QR scanning was incomplete on part of the document.'))
+  panel.append(
+    element('strong', 'DigiLocker record not checked'),
+    element(
+      'p',
+      'For a DigiLocker code, use the QR scanner in the official mobile app. Match the returned name, certificate number and marks with the PDF.',
+    ),
+  )
+  for (const page of scanned) {
+    for (const [index, blob] of (page.qrPreviews || []).entries()) {
+      const disclosure = element('details')
+      disclosure.append(
+        element(
+          'summary',
+          'Show QR for mobile scan · Page ' +
+            page.page +
+            (page.qrPreviews.length > 1 ? ' · ' + (index + 1) : ''),
+        ),
+      )
+      disclosure.ontoggle = () => {
+        if (!disclosure.open) {
+          disclosure.querySelector('img')?.remove()
+          return
+        }
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (!disclosure.open || !disclosure.isConnected || disclosure.querySelector('img')) return
+          const img = element('img')
+          img.alt = 'QR code cropped from page ' + page.page
+          img.src = reader.result
+          disclosure.append(img)
+        }
+        reader.readAsDataURL(blob)
+      }
+      panel.append(disclosure)
+    }
+  }
+  const help = element('a', 'DigiLocker help ↗', 'digiLink')
+  help.href = 'https://www.digilocker.gov.in/web/about/faq'
+  help.target = '_blank'
+  help.rel = 'noopener noreferrer'
+  panel.append(help)
+  area.append(panel)
+}
+
 function issuerLookup(area, report, digest) {
   if (!server || fileInfo.example) return
   const lookup = element('div', undefined, 'issuerLookup')
@@ -638,13 +749,7 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
     }
     if (!decision.verified && !registryStatus && !evidence?.chain)
       line('Issuer', 'Unverified. This does not mean the document is fake.')
-    if (['PDF', 'JPEG', 'PNG'].includes(format.kind) && !fileInfo.example && !decision.verified) {
-      const portal = element('a', 'Verify a DigiLocker QR code ↗', 'digiLink')
-      portal.href = 'https://verify.digilocker.gov.in/'
-      portal.target = '_blank'
-      portal.rel = 'noopener noreferrer'
-      area.append(portal)
-    }
+    drawQR(area, report, line)
     issuerLookup(area, report, digest)
     if (ai?.total)
       line(
@@ -656,15 +761,7 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
           ' inspected',
       )
     if (ai && !ai.total) line('Coverage', ai.message)
-    const qr = ai?.pages.find((p) => p.qr)
-    if (qr)
-      line(
-        'QR code',
-        'Found on page ' +
-          qr.page +
-          '. Use the issuer’s official verification app. A copied code can appear on another document.',
-      )
-    const marked = ai?.pages.filter((p) => p.overlay || (p.patch && !p.qr)) || []
+    const marked = ai?.pages.filter((p) => p.overlay || (p.patch && !(p.patchIsQR ?? p.qr))) || []
     if (marked.length) {
       const pages = marked
         .slice(0, 8)
@@ -745,7 +842,10 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
     editability: editable,
     registryStatus,
     signedIssuer,
-    ai: report.ai && { ...report.ai, pages: report.ai.pages.map(({ preview, ...page }) => page) },
+    ai: report.ai && {
+      ...report.ai,
+      pages: report.ai.pages.map(({ preview, qrPreviews, ...page }) => page),
+    },
     scope:
       'Unsigned summary of the checks performed. This report cannot certify issuer identity, current status or the accuracy of document contents.',
   }
