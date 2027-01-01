@@ -50,21 +50,27 @@ function scan(bytes, mime, analyze, onProgress) {
 }
 export function summarize({ pages, total }) {
   const analyzed = pages.filter((p) => p.status === 'flag' || p.status === 'clear').length
-  const flags = pages.filter((p) => p.status === 'flag' || p.layer)
+  const flags = pages.filter((p) => p.status === 'flag' || p.layer || p.overlay)
   if (pages.every((p) => p.status === 'unavailable' && !p.layer))
     return { ...unscanned(failed), pages, total, analyzed }
-  const status = flags.some((p) => p.status === 'flag')
-    ? 'Texture variation'
+  const status = flags.some((p) => p.overlay)
+    ? 'Covered PDF text'
+    : flags.some((p) => p.patch)
+      ? 'Rectangular print area'
+      : flags.some((p) => p.status === 'flag')
+        ? 'Texture variation'
+        : flags.length
+          ? 'Overlapping text'
+          : analyzed
+            ? 'No edit pattern detected'
+            : 'Insufficient detail'
+  const message = flags.some((p) => p.overlay || p.patch)
+    ? 'Check the indicated field with the issuing institution. Forms, labels and legitimate corrections can produce these patterns.'
     : flags.length
-      ? 'Overlapping text'
+      ? 'Scanners, compression and OCR can cause these patterns on original documents. The highlighted area alone cannot establish an edit.'
       : analyzed
-        ? 'No edit pattern detected'
-        : 'Insufficient detail'
-  const message = flags.length
-    ? 'Scanners, compression and OCR can cause these patterns on original documents. The highlighted area alone cannot establish an edit.'
-    : analyzed
-      ? 'The model found no matching texture anomaly in the areas it could assess. A clean scan cannot prove authenticity.'
-      : 'The model needs textured paper with dark print. Digital pages, small images and smooth scans may have too little evidence.'
+        ? 'The model found no matching texture anomaly in the areas it could assess. A clean scan cannot prove authenticity.'
+        : 'The model needs textured paper with dark print. Digital pages, small images and smooth scans may have too little evidence.'
   return { model: model.version, status, message, analyzed, total, pages }
 }
 

@@ -121,7 +121,7 @@ function scope() {
   if (single)
     text(
       'scopeCopy',
-      'Appearance alone cannot verify a certificate. Confirm the issuer independently.',
+      'A file can be edited legitimately. Match the name, certificate number and date on the issuer’s official website.',
     )
   show('consent', !!registry.address)
   $('agree').checked = false
@@ -158,7 +158,10 @@ function resetPanel() {
   if (single) {
     text('resultTitle', 'Document result')
     text('emptyTitle', 'Ready to check')
-    text('emptyCopy', 'Choose a document to check for changes, signatures and available history.')
+    text(
+      'emptyCopy',
+      'Choose a file to check for text replacements, changed pages and digital signatures.',
+    )
   }
   show('details', false)
   show('empty', true)
@@ -450,7 +453,9 @@ async function run(task) {
 function drawScreen(area, ai) {
   const block = element('section', undefined, 'scanReport')
   block.id = 'scanReport'
-  block.dataset.flag = ai.pages.some((p) => p.status === 'flag' || p.layer) ? 'yes' : 'no'
+  block.dataset.flag = ai.pages.some((p) => p.status === 'flag' || p.layer || p.overlay)
+    ? 'yes'
+    : 'no'
   block.append(
     element('div', 'AI edit screening', 'scanLabel'),
     element('h4', ai.status),
@@ -474,13 +479,29 @@ function drawScreen(area, ai) {
     const horizontal = spot.x < 34 ? 'left' : spot.x > 66 ? 'right' : 'center'
     return vertical + ' ' + horizontal
   }
-  const notes = ai.pages.filter((p) => p.status !== 'clear' || p.layer)
+  const notes = ai.pages
+    .filter((p) => p.status !== 'clear' || p.layer || p.overlay)
+    .sort((a, b) => Number(!!(b.overlay || b.patch)) - Number(!!(a.overlay || a.patch)))
   if (notes.length > 10)
     block.append(
       element('p', 'Showing the first 10 page notes. Save file checks for the full list.'),
     )
   for (const page of notes.slice(0, 10)) {
     const label = 'Page ' + page.page + ' · '
+    if (page.overlay || page.patch)
+      block.append(
+        element(
+          'p',
+          label +
+            (page.overlay
+              ? 'Different text drawn over a covered field'
+              : 'Light rectangle around print') +
+            ' (' +
+            locationName(page.overlay || page.patch) +
+            ').',
+          'scanFinding',
+        ),
+      )
     if (page.status === 'flag') {
       const reason = {
         smoother: 'Smoother paper texture near the print',
@@ -590,6 +611,12 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
     row.append(element('strong', label), element('span', copy))
     area.append(row)
   }
+  if (evidence?.chain) {
+    const { name, organization } = evidence.chain
+    if (name) line('Signed by', name)
+    if (organization && organization !== name) line('Organization', organization)
+    line('Trust path', evidence.chain.root + ' · Checked on this device')
+  }
   const editable = editability(report)
   if (editable) {
     const detail = element('p', editable, 'editableInfo')
@@ -606,12 +633,17 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
           Unavailable: 'Lookup failed. Try again or check with the issuer.',
         }[registryStatus] || registryStatus + ' · ' + signedIssuer
       line('ChainVault', copy)
-      if (
-        report.localDecision &&
-        report.localDecision !== decision &&
-        report.localDecision.label !== 'Authenticity unconfirmed'
-      )
+      if (report.localDecision && report.localDecision !== decision)
         line('File check', report.localDecision.label + '. ' + report.localDecision.explanation)
+    }
+    if (!decision.verified && !registryStatus && !evidence?.chain)
+      line('Issuer', 'Unverified. This does not mean the document is fake.')
+    if (['PDF', 'JPEG', 'PNG'].includes(format.kind) && !fileInfo.example && !decision.verified) {
+      const portal = element('a', 'Verify a DigiLocker QR code ↗', 'digiLink')
+      portal.href = 'https://verify.digilocker.gov.in/'
+      portal.target = '_blank'
+      portal.rel = 'noopener noreferrer'
+      area.append(portal)
     }
     issuerLookup(area, report, digest)
     if (ai?.total)
@@ -632,6 +664,20 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
           qr.page +
           '. Use the issuer’s official verification app. A copied code can appear on another document.',
       )
+    const marked = ai?.pages.filter((p) => p.overlay || (p.patch && !p.qr)) || []
+    if (marked.length) {
+      const pages = marked
+        .slice(0, 8)
+        .map((p) => p.page)
+        .join(', ')
+      line(
+        'Review',
+        (marked.length === 1 ? 'Page ' : 'Pages ') +
+          pages +
+          (marked.length > 8 ? '…' : '') +
+          ' · See visual details below.',
+      )
+    }
     if (ai?.revision)
       line(
         'PDF history',
@@ -667,7 +713,12 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
         element('summary', 'Signer certificate'),
         element('p', 'SHA-256 fingerprint'),
         element('code', evidence.fingerprint),
-        element('p', 'Certificate chain, signing time and revocation were not checked.'),
+        element(
+          'p',
+          evidence.chain
+            ? 'The chain was checked at the current device time. Signing time and revocation were not verified.'
+            : 'Certificate trust, signing time and revocation were not established.',
+        ),
       )
       area.append(more)
     }
@@ -686,6 +737,10 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
     checkedAt: new Date().toISOString(),
     sha256: digest,
     ...report,
+    // The signer name may identify a person. Keep it out of the saved file.
+    evidence: evidence?.chain
+      ? { ...evidence, chain: { root: evidence.chain.root, revocationChecked: false } }
+      : evidence,
     verdict: decision,
     editability: editable,
     registryStatus,

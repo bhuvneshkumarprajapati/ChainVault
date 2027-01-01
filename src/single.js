@@ -13,10 +13,10 @@ export function pageCoverage(ai) {
 }
 
 // One file in, no registry, comparison, demo key or certificate input.
-// All conclusions describe internal evidence, never the identity of an issuer.
+// File integrity and the certificate path do not establish institutional authority.
 export function assess({ format, evidence, ai, tracked }) {
   const outcome = (label, tone, explanation) => ({ label, tone, explanation, verified: false })
-  const uncertain = (msg) => outcome('Authenticity unconfirmed', 'neutral', msg)
+  const noChanges = (msg) => outcome('No clear signs of editing', 'neutral', msg)
   const incomplete = (msg) => outcome('Check incomplete', 'neutral', msg)
   const changed = (label, msg) => outcome(label, 'warning', msg)
   const pages = ai?.pages || []
@@ -33,10 +33,37 @@ export function assess({ format, evidence, ai, tracked }) {
         'Tracked edits found',
         'The Word document contains recorded insertions, deletions or moves. These may be legitimate revisions.',
       )
-    return (tracked === false ? uncertain : incomplete)(
-      tracked === false
-        ? 'No tracked edits remain in the Word body. Changes can be accepted or made without tracking.'
-        : 'The Word revision history could not be read.',
+    return tracked === false
+      ? outcome(
+          'No tracked edits found',
+          'neutral',
+          'Word has no retained edits in the document body. Previously accepted or untracked edits may be invisible.',
+        )
+      : incomplete('The Word revision history could not be read.')
+  }
+  if (evidence?.integrity === 'intact') {
+    const earlier =
+      changedPage || ai?.revision?.changedCount
+        ? ' An earlier save differs from the signed revision.'
+        : ''
+    if (evidence.chain && evidence.current && evidence.state === 'intact') {
+      return outcome(
+        'Digital signature verified',
+        'signature',
+        'This PDF is unchanged since signing. The signer’s certificate chains to ' +
+          evidence.chain.root +
+          '. Check that the signer below is your issuer. Revocation was not checked.' +
+          earlier,
+      )
+    }
+    return outcome(
+      'Unchanged since signing',
+      'neutral',
+      'The embedded signature matches this PDF. ' +
+        (evidence.current === false
+          ? 'The signer certificate is outside its validity period today.'
+          : 'The signer could not be linked to a supported authority.') +
+        earlier,
     )
   }
   if (changedPage || ai?.revision?.changedCount) {
@@ -54,12 +81,6 @@ export function assess({ format, evidence, ai, tracked }) {
       'Later data detected',
       'The PDF contains more bytes after a signature range. A later save can be legitimate. The signature does not cover the entire file.',
     )
-  if (evidence?.integrity === 'intact')
-    return outcome(
-      'Unchanged since signing',
-      'neutral',
-      'The embedded signature matches the covered bytes. Earlier edits, the signer’s identity and the truth of the contents cannot be established here.',
-    )
   if (evidence) return incomplete(evidence.message)
   if (!ai) return incomplete('Try a PDF, JPG, PNG or DOCX to check for signs of changes.')
   if (ai.status === 'Unavailable') return incomplete(ai.message)
@@ -68,10 +89,41 @@ export function assess({ format, evidence, ai, tracked }) {
       'Some pages or an earlier save could not be checked. The full document remains unverified.',
     )
 
-  // A seal, shading, OCR or compression may generate many correlated visual
-  // signals. Even repeated observations are not proof of a change or origin.
-  return uncertain(
-    'No confirmed edits found. A scan or unsigned file can still be genuine or fabricated. Match the certificate number, name and date on the issuer’s official website.',
+  // Keep the integrity check separate from provenance. Never infer an edit
+  // from an OCR overlap, a texture score, metadata or editability alone.
+  const overlay = pages.find((p) => p.overlay)
+  if (overlay)
+    return changed(
+      'Text replacement detected',
+      'Page ' +
+        overlay.page +
+        ' draws a light box over existing text, then prints different text in the same place. This can be a legitimate correction. Confirm the field with the issuer.',
+    )
+  const patch = pages.find((p) => p.patch && p.band && p.status === 'flag' && !p.qr)
+  if (patch)
+    return changed(
+      'Possible text replacement',
+      'On page ' +
+        patch.page +
+        ', a bright rectangle surrounds printed text on all four sides. A pasted edit or a printed label can look like this. Check the marked field with the issuer.',
+    )
+  const claim = pages.find((p) => p.signingText)
+  if (claim)
+    return outcome(
+      'Printed signature only',
+      'neutral',
+      'Page ' +
+        claim.page +
+        ' mentions a digital signature, but the PDF has no supported signature to verify. Printing or exporting can remove it. Try the file downloaded directly from DigiLocker or your board.',
+    )
+  if (pages.every((p) => p.status === 'limited' && !p.textLayout))
+    return outcome(
+      'Not enough detail',
+      'neutral',
+      'There is too little usable text or paper detail to assess edits. Try the issued PDF or a clearer scan.',
+    )
+  return noChanges(
+    'The checks found no clear evidence of a change. A fresh export, rescan or fabricated document can look the same. Confirm the certificate details with the issuer.',
   )
 }
 

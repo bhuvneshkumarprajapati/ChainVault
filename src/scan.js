@@ -1,4 +1,5 @@
 import model from './scan-model.json' with { type: 'json' }
+import { textPatch } from './patch.js'
 import { hasBand } from './bands.js'
 import { windows } from './texture.js'
 
@@ -42,11 +43,15 @@ export function scanPixels(gray, width, height) {
     hits.set(y * width + x, true)
   }
   if (!region) return { status: rows.length < 6 ? 'limited' : 'clear', windows: rows.length }
+  const band = hasBand(gray, width, height, region.x, region.y)
+  const patch =
+    band && region.reason === 'smoother' && textPatch(gray, width, height, region.x, region.y)
   return {
     status: 'flag',
     windows: rows.length,
     reason: region.reason,
-    band: hasBand(gray, width, height, region.x, region.y),
+    band,
+    patch: patch || undefined,
     x: Math.round((region.x / width) * 100),
     y: Math.round((region.y / height) * 100),
   }

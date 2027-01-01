@@ -2,6 +2,7 @@
 // because a certificate is embedded in a document. No network fetches.
 import { fromBER } from 'asn1js'
 import { Certificate, ContentInfo, SignedData } from 'pkijs'
+import { indiaSigner } from './india.js'
 import { sha256 } from './model.js'
 
 const unavailable = (message) => ({ state: 'unknown', message })
@@ -94,12 +95,16 @@ async function cms(signature, content, pin, padded) {
       ),
       ...detail,
     }
+  const chain = await indiaSigner(cert, data.certificates || [])
   return {
+    ...(chain ? { chain } : {}),
     state: pin ? 'pinned' : 'intact',
     ...detail,
     message: pin
       ? 'Signed bytes and supplied signer certificate both match. Confirm the certificate came directly from the issuer.'
-      : 'Signed bytes match the embedded certificate. The signer’s identity is unconfirmed.',
+      : chain
+        ? 'The signed bytes match and the certificate path leads to ' + chain.root + '.'
+        : 'Signed bytes match the embedded certificate. The signer’s identity is unconfirmed.',
   }
 }
 

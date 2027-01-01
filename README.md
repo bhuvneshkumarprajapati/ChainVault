@@ -14,16 +14,23 @@ Open **ChainVault-Check.html** from the [project ZIP](https://github.com/bhuvnes
 
 Choose a PDF, JPG, PNG or DOCX up to 25 MB under **Single file**. Selecting or dropping the file starts the check. **Try signed PDF** and **Try changed PDF** use one example at a time. The second sample changes one digit after signing. Both run through the same checks as your file.
 
+**DigiLocker or board PDF** — Choose the issued download directly. The local check includes two [India CCA roots](https://cca.gov.in/root_certificate.html) and 40 intermediate certificates. If your copy is a scan or contains only a secure QR code, check it on [DigiLocker’s official verifier](https://verify.digilocker.gov.in/). ChainVault never forwards the file there. [Certificate checks and limitations](docs/file-checks.md#india-cca-certificate-paths)
+
 | Document result | Meaning |
 | --- | --- |
-| Authenticity unconfirmed | There is no conclusive evidence of editing or verified origin. A genuine scan and a convincing fabrication can look alike. |
+| Digital signature verified | The signed content is intact and the signer’s current certificate path leads to a bundled CCA India root. Check the displayed signer against the expected board. Revocation is unknown. |
+| Printed signature only | The page mentions a signature, but the file has no supported embedded signature. Download the PDF directly from the issuer. |
+| Text replacement detected | The PDF draws different text over a covered field. This can be a legitimate correction. |
+| Possible text replacement | A bright rectangular patch encloses printed text. Printed labels may look the same. Verify the field with the issuer. |
+| No clear signs of editing | The checks found no clear evidence of changes. A re-export or fabrication may leave no detectable traces. |
+| Not enough detail | Usable text and scan detail are limited. Use the issuer’s PDF if available. |
 | Unchanged since signing | The embedded PDF signature matches the covered bytes. Confirm the signer independently. |
 | Signed content mismatch | The covered bytes differ from the signed digest. Ask the issuer about a possible edit or damaged file. |
 | Later data detected | A PDF signature leaves later bytes uncovered. Another save may be legitimate. |
 | Changes detected or Tracked edits found | A linked PDF save renders differently, or Word retains tracked changes. Legitimate updates are possible. |
 | Check incomplete | One or more checks could not finish. Check the reported page coverage and file type. |
 
-The scanner attempts every PDF page and shows coverage. Stamps, texture changes, OCR and even repeated visual observations never determine the document result. [How the checks work](docs/ai-screening.md)
+The scanner attempts every PDF page and shows coverage. Texture and OCR alone never establish editing. The file check cannot establish the truth of a certificate. [How the checks work](docs/ai-screening.md)
 
 On a connected site, **Check issuer record** sends the file fingerprint to that ChainVault registry only when you select it. The file stays on your device. An active signed match verifies the exact file against that record. A missing record leaves origin unconfirmed. For other certificates, match the number, name and date using the issuer’s official website or app.
 

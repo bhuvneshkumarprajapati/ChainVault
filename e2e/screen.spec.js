@@ -11,9 +11,12 @@ const clean = 'assets/scan-original.png'
 function pdfFixture(pages, layer = false, formFlags = null) {
   const { width: w, height: h, data } = PNG.sync.read(readFileSync(sample))
   const pixels = deflateSync(data.filter((_, i) => i % 4 === 0)).toString('latin1')
-  const ops = layer
-    ? 'BT /F1 16 Tf 44 110 Td (OLD TEXT) Tj ET 1 g 40 108 110 32 re f 0 g BT /F1 16 Tf 44 110 Td (NEW TEXT) Tj ET'
-    : 'q ' + w / 2 + ' 0 0 ' + h / 2 + ' 0 0 cm /I Do Q'
+  const ops =
+    typeof layer === 'string'
+      ? layer
+      : layer
+        ? 'BT /F1 16 Tf 44 110 Td (OLD TEXT) Tj ET 1 g 40 108 110 32 re f 0 g BT /F1 16 Tf 44 110 Td (NEW TEXT) Tj ET'
+        : 'q ' + w / 2 + ' 0 0 ' + h / 2 + ' 0 0 cm /I Do Q'
   const ids = Array.from({ length: pages }, (_, i) => i + 6 + ' 0 R')
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -78,11 +81,11 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
   await expect(page.locator('#submit')).toBeHidden()
   await page.setInputFiles('#file', sample)
   const panel = page.locator('#scanReport')
-  await expect(panel).toContainText('Texture variation')
+  await expect(panel).toContainText('Rectangular print area')
   await expect(panel).toContainText('middle right')
-  await expect(page.locator('#verdictTitle')).toHaveText('Authenticity unconfirmed')
+  await expect(page.locator('#verdictTitle')).toHaveText('Possible text replacement')
   await expect(panel).toBeHidden()
-  await expect(page.locator('#verdictReason')).toContainText('No confirmed edits')
+  await expect(page.locator('#verdictReason')).toContainText('four sides')
   await page.click('.visualDetails > summary')
   await expect(panel.locator('img')).toBeVisible()
   await page.click('.visualDetails > summary')
@@ -92,7 +95,7 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
   const download = page.waitForEvent('download')
   await page.click('#saveReport')
   const report = JSON.parse(readFileSync(await (await download).path()))
-  expect(report.verdict.label).toBe('Authenticity unconfirmed')
+  expect(report.verdict.label).toBe('Possible text replacement')
   expect(report.comparisons).toEqual([])
   expect(report.registryStatus).toBeNull()
   expect(report.verdict.verified).toBe(false)
@@ -101,7 +104,7 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
   expect(JSON.stringify(report).length).toBeLessThan(3000)
   await page.setInputFiles('#file', clean)
   await expect(panel).toContainText('No edit pattern detected')
-  await expect(page.locator('#verdictTitle')).toHaveText('Authenticity unconfirmed')
+  await expect(page.locator('#verdictTitle')).toHaveText('No clear signs of editing')
   await page.click('#issuerMode')
   await page.uncheck('#includeRegistry')
   await page.uncheck('#aiEnabled')
@@ -129,10 +132,10 @@ test('PDF scans run locally, disclose coverage, and distinguish layout from text
   await page.setInputFiles('#file', pdfFixture(6))
   await page.click('#submit')
   await expect(panel).toContainText('6 of 6')
-  await expect(panel).toContainText('Texture variation')
+  await expect(panel).toContainText('Rectangular print area')
   await page.setInputFiles('#file', pdfFixture(1, true))
   await page.click('#submit')
-  await expect(panel).toContainText('Overlapping text')
+  await expect(panel).toContainText('Covered PDF text')
   await expect(panel).toContainText('PDF layout check')
   await page.setInputFiles('#file', 'assets/sample.pdf')
   await page.click('#submit')
@@ -188,7 +191,9 @@ test('a JPEG can be screened independently of an exact reference match', async (
   await page.setInputFiles('#original', input)
   await page.click('#submit')
   await expect(page.locator('#badge')).toHaveText('Exact match')
-  await expect(page.locator('#scanReport')).toContainText('Texture variation')
+  await expect(page.locator('#scanReport')).toContainText(
+    /Texture variation|Rectangular print area/,
+  )
   await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
   await expect(page.locator('#verdictReason')).toContainText('Confirm the reference')
   await page.check('#trustReference')
@@ -348,7 +353,7 @@ test('Word changes are read locally, untracked text is inconclusive and no docum
   for (const tracked of [true, false]) {
     await page.setInputFiles('#file', wordFile(tracked))
     await expect(page.locator('#verdictTitle')).toHaveText(
-      tracked ? 'Tracked edits found' : 'Authenticity unconfirmed',
+      tracked ? 'Tracked edits found' : 'No tracked edits found',
     )
     await expect(page.locator('#result')).not.toContainText('PRIVATE')
     await expect(page.locator('#editability')).toContainText('Editable format')
@@ -370,10 +375,38 @@ test('a QR code is a local clue only, without navigating or retaining its conten
     buffer: await QRCode.toBuffer(payload, { width: 460 }),
   })
   await expect(page.locator('#localReport')).toContainText('QR code')
-  await expect(page.locator('#verdictTitle')).toHaveText('Authenticity unconfirmed')
+  await expect(page.locator('#verdictTitle')).toHaveText('Not enough detail')
   await expect(page.locator('#localReport')).not.toContainText('PRIVATE123')
   const download = page.waitForEvent('download')
   await page.click('#saveReport')
   expect(readFileSync(await (await download).path(), 'utf8')).not.toContain('PRIVATE123')
   expect(requests).toEqual([])
+})
+
+test('one PDF distinguishes a covered replacement, OCR and a printed signature claim while offline', async ({
+  page,
+}) => {
+  await page.goto('/#verify')
+  await page.context().setOffline(true)
+  await page.setInputFiles('#file', pdfFixture(1, true))
+  await expect(page.locator('#verdictTitle')).toHaveText('Text replacement detected')
+  await expect(page.locator('#localReport')).not.toContainText('OLD TEXT')
+  const log = page.waitForEvent('download')
+  await page.click('#saveReport')
+  expect(readFileSync(await (await log).path(), 'utf8')).not.toMatch(/OLD TEXT|NEW TEXT/)
+  const scenarios = [
+    [
+      'BT /F1 16 Tf 3 Tr 44 110 Td (OLD TEXT) Tj ET 1 g 40 108 110 32 re f 0 g BT /F1 16 Tf 0 Tr 44 110 Td (NEW TEXT) Tj ET',
+      'Not enough detail',
+    ],
+    ['BT /F1 13 Tf 24 80 Td (Digitally signed by Test Board) Tj ET', 'Printed signature only'],
+  ]
+  for (const [ops, label] of scenarios) {
+    await page.setInputFiles('#file', pdfFixture(1, ops))
+    await expect(page.locator('#verdictTitle')).toHaveText(label)
+  }
+  await expect(page.locator('#localReport .digiLink')).toHaveAttribute(
+    'href',
+    'https://verify.digilocker.gov.in/',
+  )
 })

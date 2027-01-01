@@ -1882,3 +1882,19 @@ footer a {
 #localReport .issuerLookup button {
   width: 100%;
 }
+
+#localReport[data-tone="signature"] .decision {
+  background: #173b40;
+  border-color: #34817a;
+}
+#localReport[data-tone="signature"] #verdictTitle {
+  color: #9dedda;
+}
+#localReport .digiLink {
+  display: inline-block;
+  margin: 12px 0 4px;
+  color: #d8caff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

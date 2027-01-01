@@ -6,7 +6,10 @@ Open **Quick Verify** or the offline **ChainVault-Check.html**. Choose or drop o
 
 A file can be fabricated from scratch without leaving edit traces. The automatic result summarizes the evidence in the file. On a connected site, **Check issuer record** lets you request an exact signed match from that registry. This sends only the SHA-256 fingerprint for the document. Missing or unreachable records cannot establish authenticity. **Issuer verification** offers additional [independent evidence](file-checks.md).
 
-- **Authenticity unconfirmed** means the file provides insufficient evidence to confirm origin. Uniform scans, seals, highlights, text overlap and uneven texture all receive the same treatment. No number of image findings can turn this into a verdict of editing.
+- **Digital signature verified** means a supported signature covers the PDF and a path to a bundled CCA India trust anchor validated at the device time. See [what this covers](file-checks.md#india-cca-certificate-paths).
+- **Printed signature only** means the PDF text mentions signing but the check found no supported signature. A rescan or re-export can remove the signature.
+- **Text replacement detected** means PDF drawing commands placed a light rectangle over visible text and later drew different text there. **Possible text replacement** means the scan shows a bright rectangular patch around printed strokes. Labels, template fields and legitimate corrections can produce these clues. Check the field with the issuer.
+- **No clear signs of editing** means there is no supported change signal. Stamps, OCR overlap and texture alone cannot establish an edit. **Not enough detail** applies to pages with little usable print or text layout. A fresh export can erase traces of earlier changes.
 - **Check incomplete** means a page or earlier save could not be inspected, the input was unsupported, or a required check failed. The coverage count excludes failed renders. A confirmed difference can still be reported with partial coverage.
 - **Changes detected** means a page count or visible rendering differs from a linked previous save inside this PDF. The browser follows the final PDF trailer’s previous cross-reference pointer when supported and renders corresponding pages one at a time. It does not display or export the earlier revision. A routine form entry or annotation can cause this finding. Rewritten files may have no linked history.
 - **Unchanged since signing** describes a matching embedded PDF signature. A mismatched digest is reported separately from data appended after the signed range. Neither identifies the signer or guarantees that the contents are true.
@@ -16,6 +19,8 @@ A file can be fabricated from scratch without leaving edit traces. The automatic
 
 | Result | Action |
 | --- | --- |
+| Covered PDF text | Review the field. The app keeps the covered text out of previews and reports. |
+| Rectangular print area | Check the marked area against the issuer’s records. A printed label can also have four sharp edges. |
 | Texture variation | Inspect the marked area and compare it with the issuer’s records. Paper texture around the print differs from nearby areas. |
 | Overlapping text | Review the PDF text layer. OCR, redaction or corrections may cause overlaps. |
 | No edit pattern detected | The model did not find this kind of edit in the regions it could assess. A fabricated or consistently altered document can still pass. |
@@ -27,7 +32,7 @@ Do not make a decision about a person or reject a document on this result alone.
 ## Scope and privacy
 
 - A browser worker runs a bundled gradient-boosted decision tree model locally. PDF.js attempts every PDF page in sequence. Pages use a maximum dimension of 1,550 pixels. The worker has 20 seconds to start and another 20 seconds for each page before a timeout. A file can be up to 25 MB. Individual images are limited to 24 megapixels and 32,767 pixels per side.
-- The model looks for inconsistent background texture around printed fields. It examines 32-pixel windows with a 16-pixel stride and compares each to its neighbors. Features include paper brightness, high-frequency residuals, flat regions and edge density. Two adjacent candidate windows must agree before a page is flagged. The collapsed panel shows up to ten page notes with at most two outlined previews. The export lists all processed pages. A separate deterministic check looks for different overlapping PDF text runs. No signature, stamp, face or identity is recognized by the model.
+- The model looks for inconsistent background texture around printed fields. It examines 32-pixel windows with a 16-pixel stride and compares each to its neighbors. Features include paper brightness, high-frequency residuals, flat regions and edge density. Two adjacent candidate windows must agree before a page is flagged. The collapsed panel shows up to ten page notes with at most two outlined previews. The export lists all processed pages. The patch check requires a smoother local model finding, top and bottom transitions, four bright edges against lighter paper, no dark border and separated ink strokes. A QR detection suppresses the scan patch warning for that page. The PDF check uses recorded bounds and drawing order to distinguish a filled rectangle and text replacement from simple text overlap. Its scope is limited to supported operations. A neutral finding can miss a rewritten PDF or flattened image. No signature, stamp, face or identity is recognized by the model.
 - Only the supported regions are screened. White digital backgrounds, handwriting, photos, compression, rescans, rotated text and nonstandard PDF fonts or encodings can reduce coverage. Text-layer analysis can miss some edits, and legitimate OCR can cause false alarms. For Office files, export the relevant page as a PDF or screenshot. Keep the unmodified file for signature verification.
 - The checker looks for QR codes locally. Only a yes/no indicator leaves the worker. It never follows embedded links. A copied code cannot verify the surrounding document.
 - Code and model are embedded in both builds. The scanner sends no images to a remote service. The preview stays in memory and is excluded from the downloaded JSON. The report includes a file fingerprint, approximate locations and other file-check results. Keep it private. The separate optional registry lookup can send the file hash. Open `/#check` to start with it off.
@@ -44,5 +49,5 @@ The checked-in model runs without Python. For the optional model tools, use Node
 
 - `python -B ml/evaluate.py` evaluates the shipped JavaScript classifier on the 200 test pages without changing it.
 - `python ml/train.py` retrains and replaces `src/scan-model.json`. Use `npm run build:worker` to embed the result.
-- `python ml/example.py` recreates the separate demonstration image and unmodified regression fixture.
+- `python ml/example.py` recreates the paired scan regression fixtures.
 - `npm test` and `npm run test:ui` cover the model, PDF rendering and layout, original comparisons, device-only checks, mobile workflow, downloads and the offline build.

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PNG } from 'pngjs'
+import { textPatch } from '../src/patch.js'
 import { scanPixels, overlap } from '../src/scan.js'
 import { summarize, attachScreen, screen } from '../src/screen.js'
 function analyze(path) {
@@ -13,6 +14,7 @@ function analyze(path) {
 test('the learned model localizes an edited field and leaves the paired clean image unflagged', () => {
   const edit = analyze('assets/scan-demo.png')
   assert.equal(edit.status, 'flag')
+  assert.ok(edit.patch && edit.patch.width > edit.patch.height)
   assert.ok(edit.x > 53 && edit.x < 86 && edit.y > 51 && edit.y < 66)
   assert.equal(edit.reason, 'smoother')
   assert.equal(analyze('assets/scan-original.png').status, 'clear')
@@ -61,4 +63,22 @@ test('non-visual and oversized files report the AI check as unavailable', async 
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 40, 0, 0, 0, 40, 0,
   ])
   assert.match((await screen({ bytes }, { kind: 'PNG' })).message, /24 megapixels/)
+})
+
+test('two boundaries, blank labels and dark ruled borders cannot trigger the patch indicator', () => {
+  const w = 480,
+    h = 310
+  const gray = new Uint8Array(w * h).fill(222)
+  function box(x1, y1, x2, y2, color) {
+    for (let j = y1; j <= y2; j++) gray.fill(color, j * w + x1, j * w + x2 + 1)
+  }
+  const check = () => textPatch(gray, w, h, 220, 150)
+  box(100, 130, 330, 167, 253)
+  assert.equal(check(), null)
+  for (let x = 160; x <= 235; x += 15) box(x, 140, x + 6, 159, 30)
+  assert.ok(check())
+  box(98, 130, 99, 167, 0)
+  assert.equal(check(), null)
+  box(0, 130, 128, 167, 253)
+  assert.equal(check(), null)
 })

@@ -16,8 +16,11 @@ test('visual clues alone cannot label a certificate edited or genuine, even on e
     { status: 'flag', band: true, layer: { x: 10, y: 60 } },
   ]) {
     const result = analyze(page, page)
-    assert.equal(result.label, 'Authenticity unconfirmed')
-    assert.match(result.explanation, /No confirmed edits/)
+    assert.equal(
+      result.label,
+      page.status === 'limited' ? 'Not enough detail' : 'No clear signs of editing',
+    )
+    assert.doesNotMatch(result.explanation, /fake|forged/i)
     assert.equal(result.verified, false)
     assert.equal(result.tone, 'neutral')
   }
@@ -53,10 +56,7 @@ test('missing, unreadable and incomplete pages cannot give a clean all-pages ass
     assess({ format: {}, ai: { total: 8, pages: [{ status: 'clear' }] } }).label,
     'Check incomplete',
   )
-  assert.equal(
-    assess({ format: { kind: 'DOCX' }, tracked: false }).label,
-    'Authenticity unconfirmed',
-  )
+  assert.equal(assess({ format: { kind: 'DOCX' }, tracked: false }).label, 'No tracked edits found')
   assert.equal(assess({ format: { kind: 'DOCX' }, tracked: true }).label, 'Tracked edits found')
 })
 test('a single signed PDF distinguishes intact bytes, modified bytes and later data without a reference', async () => {
@@ -92,4 +92,37 @@ test('PDF revision check requires a linked saved revision and a material renderi
   assert.equal(visuallyChanged(current, current), false)
   assert.equal(visuallyChanged(current, Buffer.alloc(200, 255)), true)
   assert.equal(analyze({ changed: true, status: 'limited' }).label, 'Changes detected')
+})
+
+test('stronger localized evidence is distinct from an unsupported authenticity decision', () => {
+  const patch = { status: 'flag', page: 4, band: true, patch: { x: 42, y: 52 } }
+  assert.equal(analyze({ status: 'clear' }, patch).label, 'Possible text replacement')
+  assert.equal(analyze(patch).verified, false)
+  assert.equal(analyze({ ...patch, qr: true }).label, 'No clear signs of editing')
+  assert.equal(
+    analyze({ status: 'limited', page: 3, overlay: { x: 10, y: 70 } }).label,
+    'Text replacement detected',
+  )
+  assert.equal(
+    analyze({ status: 'limited', page: 2, signingText: true }).label,
+    'Printed signature only',
+  )
+})
+test('a trusted signature authenticates the covered file without granting issuer authority', () => {
+  const evidence = {
+    integrity: 'intact',
+    current: true,
+    state: 'intact',
+    chain: { root: 'CCA India 2022' },
+  }
+  const check = (evidence) =>
+    assess({
+      format: { kind: 'PDF' },
+      evidence,
+      ai: { pages: [{ changed: true, status: 'flag', patch: {} }], total: 1 },
+    })
+  assert.equal(check(evidence).label, 'Digital signature verified')
+  assert.equal(check(evidence).verified, false)
+  assert.equal(check({ ...evidence, current: false }).label, 'Unchanged since signing')
+  assert.equal(check({ ...evidence, integrity: 'mismatch' }).label, 'Signed content mismatch')
 })

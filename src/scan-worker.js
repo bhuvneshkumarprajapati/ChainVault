@@ -1,6 +1,7 @@
 // This worker is built into the app. No document, model or font fetches.
 import 'pdfjs-dist/build/pdf.worker.mjs'
-import { getDocument } from 'pdfjs-dist/build/pdf.mjs'
+import { getDocument, OPS } from 'pdfjs-dist/build/pdf.mjs'
+import { watchPaint } from './overlay.js'
 import jsQR from 'jsqr'
 import { previousRevision, visuallyChanged } from './revision.js'
 import { scanPixels, overlap } from './scan.js'
@@ -33,7 +34,7 @@ function surface(width, height) {
   return ctx
 }
 
-async function inspectPage(ctx, page, layer, allowPreview = true) {
+async function inspectPage(ctx, page, layer, allowPreview = true, overlay = null) {
   const { width: w, height: h } = ctx.canvas
   const data = ctx.getImageData(0, 0, w, h).data
   const gray = new Uint8Array(w * h)
@@ -48,15 +49,16 @@ async function inspectPage(ctx, page, layer, allowPreview = true) {
   } catch {
     /* Decoding is optional. */
   }
-  const spot = result.status === 'flag' ? result : layer
+  if (overlay) result.overlay = overlay
+  const spot = overlay || result.patch || (result.status === 'flag' ? result : layer)
   if (spot && allowPreview) {
     const scale = Math.min(1, 500 / Math.max(w, h))
     const mini = surface(w * scale, h * scale)
     mini.drawImage(ctx.canvas, 0, 0, mini.canvas.width, mini.canvas.height)
     const x = (spot.x / 100) * mini.canvas.width,
       y = (spot.y / 100) * mini.canvas.height
-    const rx = Math.max(25, 90 * scale),
-      ry = Math.max(12, 23 * scale)
+    const rx = Math.max(20, spot.width ? (spot.width * mini.canvas.width) / 200 + 4 : 90 * scale),
+      ry = Math.max(10, spot.height ? (spot.height * mini.canvas.height) / 200 + 4 : 23 * scale)
     for (const [color, weight] of [
       ['#211b38', 5],
       ['#ffb12c', 3],
@@ -157,6 +159,7 @@ async function pdf(bytes, analyze) {
       self.postMessage({ type: 'progress', page: n, total: doc.numPages })
       let page
       let layer = null,
+        signingText = false,
         textLayout = false
       try {
         page = await doc.getPage(n)
@@ -168,16 +171,32 @@ async function pdf(bytes, analyze) {
         try {
           const text = await page.getTextContent()
           layer = overlap(text.items, viewport) || false
+          const printed = text.items
+            .slice(0, 5000)
+            .map((v) => v.str?.slice(0, 192))
+            .join(' ')
+          signingText =
+            /\b(?:digitally\s+signed\s+by|digital\s+signature\s+of|digitally\s+signed\s+(?:document|certificate)|signature\s+valid)\b/i.test(
+              printed,
+            )
           textLayout =
             text.items.length <= 5000 &&
             text.items.filter((item) => item.str?.trim().length >= 3).length >= 3
         } catch {
           /* Image analysis can still run without a text layer. */
         }
-        await page.render({ canvasContext: ctx, viewport }).promise
-        const result = await inspectPage(ctx, n, layer, previews < 2)
+        const paint = watchPaint(OPS)
+        await page.render({
+          canvasContext: ctx,
+          viewport,
+          recordOperations: true,
+          operationsFilter: paint.filter,
+        }).promise
+        const overlay = paint.result(page.recordedBBoxes)
+        const result = await inspectPage(ctx, n, layer, previews < 2, overlay)
         if (result.preview) previews++
         result.textLayout = textLayout
+        if (signingText) result.signingText = true
         if (previous) {
           try {
             result.changed = await comparePage(previous, n, viewport, ctx)
