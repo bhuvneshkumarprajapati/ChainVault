@@ -100,7 +100,7 @@ export async function screen(file, format, analyze = true) {
   }
   const result = await scan(file.bytes, mime, analyze)
   if (!analyze || result.status) return result
-  return { ...summarize(result), editableFields: result.editableFields }
+  return { ...summarize(result), editableFields: result.editableFields, revision: result.revision }
 }
 
 // A visual finding must not change the document's proof status.

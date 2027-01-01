@@ -36,7 +36,7 @@
       <div class="lead">
         <div class="eyebrow"><i data-icon="shield"></i>Blockchain verification</div>
         <h1>Verify documents<br><span>on the blockchain.</span></h1>
-        <p>Check certificates, contracts and IDs without registering them. Screen scans for possible edits with on-device AI, compare originals or check digital signatures.</p>
+        <p>Choose one file to check for signs of editing. No registration or original copy required. Your file stays on this device.</p>
         <div class="heroActions">
           <a href="#verify" class="primary"><i data-icon="scan"></i>Quick Verify</a>
           <a class="outline" href="#issue"><i data-icon="plus"></i>Issue a record</a>
@@ -59,6 +59,10 @@
       <p id="subtitle">Upload a file to check it against an issuer record, signature or trusted original.</p>
     </div>
     <button id="network" class="outline"><span class="dot"></span><span id="networkName">Browser demo</span><i data-icon="down"></i></button>
+  </div>
+  <div class="checkModes" id="checkModes" aria-label="Verification method">
+    <a id="singleMode" href="#verify"><i data-icon="scan"></i>Single file</a>
+    <a id="issuerMode" href="#evidence"><i data-icon="shield"></i>Issuer verification</a>
   </div>
   <button class="chainBar" id="chainBar" hidden>
     <i data-icon="cube"></i><strong>Local Ethereum</strong><span id="chainLabel"></span>
@@ -84,6 +88,17 @@
       <div class="row privacy"><i data-icon="lock"></i>Your file stays on this device.
         <a id="sample" download="sample.pdf" href="assets/sample.pdf">Sample PDF <i data-icon="download"></i></a>
       </div>
+      <div id="singleFields" hidden>
+        <div id="checking" role="status" hidden>Checking the document on this device…</div>
+        <div class="examples" id="exampleBox">
+          <strong>Try a sample scan</strong>
+          <p>Each example is checked on its own.</p>
+          <div id="demoPair">
+            <button class="text" id="demoOriginal" type="button">Try original</button>
+            <button class="text" id="demoScan" type="button">Try edited copy</button>
+          </div>
+        </div>
+      </div>
       <div id="verifyFields">
         <div class="scanChoice">
           <label for="aiEnabled">
@@ -92,10 +107,7 @@
             <span class="deviceTag">On device</span>
           </label>
           <p id="scanHint">Optional visual clues for JPG, PNG and the first 5 PDF pages. AI alone cannot verify an original.</p>
-          <div id="demoPair">
-            <button class="text" id="demoOriginal" type="button">Try original</button>
-            <button class="text" id="demoScan" type="button">Try edited copy</button>
-          </div>
+
         </div>
         <div id="originalRow" class="reference">
           <input hidden type="file" id="original" aria-label="Trusted original">
@@ -194,8 +206,8 @@
   <section class="container help" id="faq">
     <div class="kicker">Questions</div>
     <h2>Using ChainVault</h2>
-    <details><summary>Can I check a document without registering it?</summary><p>Yes. Use a trusted original file or its SHA-256 fingerprint to compare exact bytes. Supported PDF signatures and detached CMS signatures can be checked locally. A certificate sent with an untrusted document cannot establish the issuer’s identity. For a photo, scan or unsigned file without a reference, use the issuing institution’s official records to confirm it.</p><a href="#check">Check on this device only</a></details>
-    <details><summary>When will I see “Original document verified”?</summary><p>The file must match an active signed record in the shared registry, an issuer reference you trust, or a verified signature with the trusted signer certificate. A matching copy proves only that the bytes agree. Check the issuer independently. “Not verified” can mean evidence is missing, a record has expired or the file differs. Editable fields alone are normal in many forms.</p></details>
+    <details><summary>Can I check a document without registering it?</summary><p>Yes. Select one PDF, JPG, PNG or DOCX under Single file. The check runs automatically on this device without an account, registry or reference copy. In Issuer verification you can also compare a trusted file or fingerprint. Supported PDF signatures and detached CMS signatures can be checked locally. A certificate sent with an untrusted document cannot establish the issuer’s identity. For a photo, scan or unsigned file without a reference, use the issuing institution’s official records to confirm it.</p><a href="#check">Check on this device only</a></details>
+    <details><summary>When will I see “Original document verified”?</summary><p>Choose Issuer verification for this separate check. The file must match an active signed record in the shared registry, an issuer reference you trust, or a verified signature with the trusted signer certificate. A matching copy proves only that the bytes agree. Check the issuer independently. “Not verified” can mean evidence is missing, a record has expired or the file differs. Editable fields alone are normal in many forms.</p></details>
     <details><summary>Can AI tell if a document is genuine?</summary><p>AI compares print and paper texture in neighboring areas. A separate PDF check looks for overlapping text. Scanning, compression and legitimate edits can trigger a warning. A clean result can miss edits and entirely fabricated content. The model was trained on synthetic scans. Check the document number and details on the issuer’s official portal before relying on it.</p></details>
     <details><summary>What does an active result mean?</summary><p>The record exists in the selected registry and has not expired or been revoked. A matching fingerprint confirms the file contents. Check the issuer’s identity independently. An unregistered file may simply belong to a different registry.</p></details>
     <details><summary>How can I try the full workflow?</summary><p>Choose Browser demo from the registry menu to practice. Download the sample PDF, select Issue and choose the file. Save the QR receipt and verify the file. Open Audit log to revoke the entry. Browser demo records remain in this browser profile and can be cleared.</p></details>

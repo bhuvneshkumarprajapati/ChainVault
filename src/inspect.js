@@ -2,7 +2,7 @@ import { normalize, sha256 } from './model.js'
 import { signatureCheck } from './signature.js'
 
 const text = (bytes) => new TextDecoder('latin1').decode(bytes)
-function officePackage(bytes, part) {
+export function officePackage(bytes, part) {
   // Inspect the ZIP central directory without unpacking or executing anything.
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const u32 = (i) => view.getUint32(i, true),
@@ -18,7 +18,16 @@ function officePackage(bytes, part) {
       const size = u16(pos + 28)
       const name = text(bytes.subarray(pos + 46, pos + 46 + Math.min(size, 128)))
       if (name === '[Content_Types].xml') types = true
-      if (name === part) doc = true
+      if (name === part) {
+        if (doc) return false
+        doc = {
+          at: u32(pos + 42),
+          flags: u16(pos + 8),
+          method: u16(pos + 10),
+          length: u32(pos + 20),
+          raw: u32(pos + 24),
+        }
+      }
       pos += 46 + size + u16(pos + 30) + u16(pos + 32)
     }
     return pos === i && types && doc

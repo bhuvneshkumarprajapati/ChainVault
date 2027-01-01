@@ -1,6 +1,6 @@
 # ChainVault
 
-Screen a scan for possible edits with on-device AI, compare an unregistered file to a trusted original, check a signature or look up an issued record. ChainVault processes documents on your device.
+Choose one file to check for signs of editing. ChainVault inspects it on your device without registration, reference copies or registry lookups.
 
 **[Live Demo](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/)**
 
@@ -12,9 +12,23 @@ The live demo requires the owner’s account. To run your own registry, [downloa
 
 Open **ChainVault-Check.html** from the [project ZIP](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip) in a modern browser. This self-contained checker works offline without an account, Node.js or a wallet. If you have access to the private site, [open device-only checks](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/#check).
 
-**Try original** and **Try edited copy** compare two fictional scans against the same built-in original. Both demonstrations keep the registry off and identify themselves as examples.
+Choose a PDF, JPG, PNG or DOCX up to 25 MB under **Single file**. Selecting or dropping the file starts the check. **Try original** and **Try edited copy** run the identical check on each sample in isolation. The sample name and the other image are never used as evidence.
 
-1. Select any nonempty file up to 25 MB. In **Quick Verify**, leave the shared registry enabled for a single-file check against an existing issuer record. Only the file fingerprint goes to that registry.
+| Result | What the file shows |
+| --- | --- |
+| No edits detected | The supported checks found no clear signs of editing. A fresh export or a fabricated document can also look consistent. |
+| Likely edited | Unusual texture around printed text coincides with two boundaries in the paper. Inspect the highlighted region. |
+| Changes detected or Tracked edits found | A linked PDF save renders differently, or a Word file retains tracked changes. Legitimate updates are possible. |
+| Unchanged since signing | The embedded PDF signature matches the covered bytes. The signer’s identity and earlier history remain unconfirmed. |
+| Inconclusive | The evidence is incomplete or ambiguous. A weak texture anomaly alone cannot establish an edit. |
+
+PDF screening covers the first five pages. See [method and limitations](docs/ai-screening.md). Single-file screening cannot certify authenticity.
+
+## Optional issuer verification
+
+Choose **Issuer verification** to verify against an independent trusted source. This is separate from the automatic edit check.
+
+1. Select any nonempty file up to 25 MB. In **Issuer verification**, leave the shared registry enabled for a check against an existing issuer record. Only the file fingerprint goes to that registry.
 2. If there is no record, use **Compare original** or enter a SHA-256 fingerprint from the issuer. You can also supply a trusted signer certificate under **Digital signature options**. Confirm the source only if you obtained it independently from the issuer. Selecting the same untrusted file twice does not establish its origin.
 3. Choose **Verify document**. **Save file checks** exports an unsigned JSON report. Keep it private.
 
@@ -55,7 +69,7 @@ Run the first command once per new issuer. On subsequent starts use only `npm st
 
 ## Try a complete workflow
 
-1. Sign in, choose **Quick Verify**, download **Sample PDF**, select **Issue** and choose the PDF. Leave expiry blank for this example. Click **Issue record**.
+1. Choose **Issuer verification**, sign in, download **Sample PDF**, select **Issue** and choose the PDF. Leave expiry blank for this example. Click **Issue record**.
 2. Select **Signature verified** to inspect the signed transaction and download the proof JSON. **View chain** shows the latest block, contract and operator.
 3. Save a QR receipt or copy the lookup link. Open that link in a private window. Check the issuer name, then choose the same PDF and select **Verify document** to compare it with the receipt.
 4. In the issuer window, open **Audit log** and select the entry. Revoke it with a reason. Reload the verifier window to see **Revoked**. Choose **Download event history** in the issuer's audit log for a JSON export.
@@ -120,6 +134,7 @@ The build compiles both Solidity contracts with solc-js and bundles the client a
 - [server/engine.js](server/engine.js) runs [RegistryProofs.sol](contracts/RegistryProofs.sol) with EthereumJS.
 - [src/proof.js](src/proof.js) checks the signed transaction data in the browser and the offline verifier.
 - [src/shared.js](src/shared.js) connects the UI to the shared registry.
+- [src/single.js](src/single.js) checks one file for edit signals without relying on any reference input.
 - [src/verdict.js](src/verdict.js) determines what the available evidence establishes.
 - [src/inspect.js](src/inspect.js) and [src/signature.js](src/signature.js) compare originals and check signed content locally.
 - [src/model.js](src/model.js) handles file hashing, PDF hints, field validation and status rules.

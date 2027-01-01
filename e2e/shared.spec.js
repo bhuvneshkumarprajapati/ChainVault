@@ -122,7 +122,7 @@ test('shared issuance and QR verification in a different browser profile', async
   expect(errors).toEqual([])
 })
 test('switches registries explicitly and never falls back on failed requests', async ({ page }) => {
-  await page.goto(origin)
+  await page.goto(origin + '/#evidence')
   await expect(page.locator('#networkName')).toHaveText('Shared registry')
   await page.click('#network')
   await page.click('#local')
@@ -181,6 +181,7 @@ test('private contact requests reach the issuer inbox, can be resolved and stay 
   await page.click('#contactForm button')
   await expect(page.locator('#sent')).toBeVisible()
   await page.click('#contactDialog .close')
+  await page.click('#issuerMode')
   await signIn(page)
   await page.click('nav a[href="#audit"]')
   await expect(page.locator('#pendingCount')).toContainText('1 open')
@@ -198,7 +199,7 @@ test('private contact requests reach the issuer inbox, can be resolved and stay 
 test('device-only checks never send a fingerprint and an unavailable registry keeps the local result', async ({
   page,
 }) => {
-  await page.goto(origin + '/#check')
+  await page.goto(origin + '/#compare')
   await expect(page.locator('#includeRegistry')).not.toBeChecked()
   const posts = []
   page.on('request', (r) => {
@@ -215,4 +216,25 @@ test('device-only checks never send a fingerprint and an unavailable registry ke
   await expect(page.locator('#badge')).toHaveText('Exact match')
   await expect(page.locator('#data')).toContainText('Registry result unavailable')
   expect(posts).toEqual([{ digest }])
+})
+
+test('guest single-file screening never calls the shared registry or sends document data', async ({
+  page,
+}) => {
+  await page.goto(origin + '/#verify')
+  await expect(page.locator('#singleMode')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('#authButton')).toBeHidden()
+  await expect(page.locator('#originalRow')).toBeHidden()
+  await expect(page.locator('#lookupOption')).toBeHidden()
+  const outgoing = []
+  page.on('request', (r) => {
+    if (/^https?:/.test(r.url()) && !r.url().endsWith('mark.svg')) outgoing.push(r.url())
+  })
+  if (process.env.CV_CAPTURE)
+    await page.screenshot({ path: '/workspace/scratch/single-initial.png' })
+  await page.setInputFiles('#file', 'assets/scan-original.png')
+  await expect(page.locator('#verdictTitle')).toHaveText('No edits detected')
+  await page.setInputFiles('#file', 'assets/scan-demo.png')
+  await expect(page.locator('#verdictTitle')).toHaveText('Likely edited')
+  expect(outgoing).toEqual([])
 })

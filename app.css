@@ -1786,3 +1786,88 @@ footer a {
   color: #d5c4ff;
   font-size: .9375rem;
 }
+
+.checkModes {
+  display: inline-flex;
+  gap: 4px;
+  max-width: 100%;
+  padding: 5px;
+  margin-bottom: 22px;
+  background: #19142b;
+  border: 1px solid #403754;
+  border-radius: 14px;
+}
+.checkModes a {
+  display: inline-flex;
+  justify-content:center;
+  align-items: center;
+  gap: 8px;
+  border-radius: 10px;
+  color: #c6beda;
+  font-size: .9375rem;
+  font-weight: 650;
+  padding: 10px 17px;
+  text-decoration: none;
+  text-align:center;
+}
+.checkModes a:hover {
+  color: white;
+}
+.checkModes a[aria-current='page'] {
+  color: #201637;
+  background: #c7b3ff;
+}
+.checkModes svg {
+  height: 19px;
+  width: 19px;
+}
+.singleCheck #zone {
+  min-height: 240px;
+  justify-content: center;
+  padding: 26px 10px;
+}
+.singleCheck #zone .outline {
+  color: #211638;
+  background: #c7b3ff;
+  border-color: #c7b3ff;
+}
+.singleCheck #zone .outline:hover {
+  background: #d6c6ff;
+}
+#checking, .examples {
+  padding: 16px 0 0;
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.examples p {
+  margin: 3px 0;
+  font-size: .9375rem;
+}
+.examples #demoPair {
+  gap: 12px;
+  margin-top: 14px;
+}
+.examples #demoPair button {
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid #53456f;
+  font-weight: 600;
+  background: #30254b;
+}
+#localReport[data-tone="neutral"] .decision {
+  border-color: #645883;
+  background: #2b2442;
+}
+#localReport[data-tone="neutral"] #verdictTitle {
+  color: #ded3ff;
+}
+#localReport .scanReport img {
+  width: auto;
+}
+@media(max-width:510px) {
+  .checkModes {display:flex}
+  .checkModes a {flex:1; padding:10px 5px; font-size:.875rem}
+  .checkModes i {display:none}
+  .examples #demoPair {gap:8px}
+  .examples #demoPair button {padding:8px 10px;font-size:.875rem}
+}

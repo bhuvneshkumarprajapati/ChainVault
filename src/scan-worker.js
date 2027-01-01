@@ -1,6 +1,7 @@
 // This worker is built into the app. No document, model or font fetches.
 import 'pdfjs-dist/build/pdf.worker.mjs'
 import { getDocument } from 'pdfjs-dist/build/pdf.mjs'
+import { previousRevision, visuallyChanged } from './revision.js'
 import { scanPixels, overlap } from './scan.js'
 
 const pageLimit = 5
@@ -76,8 +77,8 @@ async function image(bytes, mime) {
     bmp.close()
   }
 }
-async function pdf(bytes, analyze) {
-  const task = getDocument({
+function openPDF(bytes) {
+  return getDocument({
     data: bytes,
     ownerDocument: canvasDoc,
     maxImageSize: maxPixels,
@@ -91,6 +92,34 @@ async function pdf(bytes, analyze) {
     stopAtErrors: true,
     verbosity: 0,
   })
+}
+async function comparePage(previous, n, current, ctx) {
+  if (n > previous.numPages) return true
+  const page = await previous.getPage(n)
+  try {
+    const base = page.getViewport({ scale: 1 })
+    const viewport = page.getViewport({
+      scale: Math.min(2, maxSide / Math.max(base.width, base.height)),
+    })
+    if (
+      Math.abs(viewport.width - current.width) > 0.01 ||
+      Math.abs(viewport.height - current.height) > 0.01
+    )
+      return true
+    const other = surface(viewport.width, viewport.height)
+    await page.render({ canvasContext: other, viewport }).promise
+    const pixels = (c) => c.getImageData(0, 0, c.canvas.width, c.canvas.height).data
+    return visuallyChanged(pixels(ctx), pixels(other))
+  } finally {
+    page.cleanup()
+  }
+}
+async function pdf(bytes, analyze) {
+  const priorBytes = analyze && previousRevision(bytes)
+  const task = openPDF(bytes)
+  let priorTask,
+    previous,
+    revision = null
   try {
     const doc = await task.promise
     // Only a boolean leaves the worker. Form values can be sensitive.
@@ -105,10 +134,22 @@ async function pdf(bytes, analyze) {
       /* Unknown permissions do not establish read-only status. */
     }
     if (!analyze) return { editableFields }
+    if (priorBytes) {
+      revision = { available: false, changedCount: false, incomplete: false }
+      try {
+        priorTask = openPDF(priorBytes)
+        previous = await priorTask.promise
+        revision.available = true
+        revision.changedCount = doc.numPages !== previous.numPages
+      } catch {
+        revision.incomplete = true
+      }
+    }
     const pages = []
     for (let n = 1; n <= Math.min(doc.numPages, pageLimit); n++) {
       let page
-      let layer = null
+      let layer = null,
+        textLayout = false
       try {
         page = await doc.getPage(n)
         const base = page.getViewport({ scale: 1 })
@@ -119,19 +160,32 @@ async function pdf(bytes, analyze) {
         try {
           const text = await page.getTextContent()
           layer = overlap(text.items, viewport) || false
+          textLayout =
+            text.items.length <= 5000 &&
+            text.items.filter((item) => item.str?.trim().length >= 3).length >= 3
         } catch {
           /* Image analysis can still run without a text layer. */
         }
         await page.render({ canvasContext: ctx, viewport }).promise
-        pages.push(await inspectPage(ctx, n, layer))
+        const result = await inspectPage(ctx, n, layer)
+        result.textLayout = textLayout
+        if (previous) {
+          try {
+            result.changed = await comparePage(previous, n, viewport, ctx)
+          } catch {
+            revision.incomplete = true
+          }
+        }
+        pages.push(result)
       } catch {
         pages.push({ page: n, status: 'unavailable', layer })
       } finally {
         page?.cleanup()
       }
     }
-    return { total: doc.numPages, pages, editableFields }
+    return { total: doc.numPages, pages, editableFields, revision }
   } finally {
+    await priorTask?.destroy()
     await task.destroy()
   }
 }

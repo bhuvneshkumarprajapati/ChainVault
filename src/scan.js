@@ -1,4 +1,5 @@
 import model from './scan-model.json' with { type: 'json' }
+import { hasBand } from './bands.js'
 import { windows } from './texture.js'
 
 // The split thresholds and leaf weights are learned by ml/train.py. A score is
@@ -45,6 +46,7 @@ export function scanPixels(gray, width, height) {
     status: 'flag',
     windows: rows.length,
     reason: region.reason,
+    band: hasBand(gray, width, height, region.x, region.y),
     x: Math.round((region.x / width) * 100),
     y: Math.round((region.y / height) * 100),
   }

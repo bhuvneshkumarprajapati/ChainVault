@@ -33,7 +33,7 @@ for (const width of [390, 1366]) {
     })
     page.on('pageerror', (e) => errors.push(e.message))
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/')
+    await page.goto('/#evidence')
     page.on('request', (r) => {
       if (r.method() !== 'GET' || r.url() !== 'http://127.0.0.1:18177/assets/mark.svg')
         traffic.push(r)
@@ -51,7 +51,9 @@ for (const width of [390, 1366]) {
     expect(decoded.data).toBe(new URL('/#proof/' + hash + '/demo', page.url()).href)
     await page.click('#submit')
     await expect(page.locator('#notice')).toContainText('Already registered')
-    await page.click('nav a[href="#verify"]')
+    await page.evaluate(() => {
+      location.hash = 'evidence'
+    })
     await page.fill('#expected', 'a'.repeat(64))
     await page.click('#submit')
     await expect(page.locator('#badge')).toHaveText('Mismatch')
@@ -90,7 +92,9 @@ test('errors and expiry', async ({ page }) => {
   await page.click('#submit')
   await expect(page.locator('#badge')).toHaveText('Active')
   await page.clock.setFixedTime(new Date(now + 2 * 86400000))
-  await page.click('nav a[href="#verify"]')
+  await page.evaluate(() => {
+    location.hash = 'evidence'
+  })
   await page.click('#submit')
   await expect(page.locator('#badge')).toHaveText('Expired')
   await expect(page.locator('#revoke')).toBeHidden()
@@ -119,7 +123,7 @@ test('wallet UI deploys, issues, reopens, and revokes through Anvil', async ({ p
   await page.addInitScript(() => {
     window.ethereum = { request: window.rpc }
   })
-  await page.goto('/')
+  await page.goto('/#evidence')
   await page.click('#network')
   await page.locator('#settings summary').click()
   await page.click('#deploy')
@@ -158,7 +162,7 @@ test('home, architecture and privacy stay inside the app on mobile', async ({ pa
   await page.click('footer a[href="#privacy"]')
   await expect(page.locator('#privacy')).toHaveAttribute('open', '')
   await page.click('nav a[href="#verify"]')
-  await expect(page.locator('#title')).toHaveText('Verify a document')
+  await expect(page.locator('#title')).toHaveText('Check a document for edits')
   await expect(page.locator('#home')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
@@ -210,7 +214,7 @@ test('portable file checker works without registration or a network', async ({ p
   await page.route('**/checker.html', (route) =>
     route.fulfill({ path: '.artifacts/ChainVault-Check.html', contentType: 'text/html' }),
   )
-  await page.goto('/checker.html')
+  await page.goto('/checker.html#compare')
   const requests = []
   page.on('request', (r) => {
     if (/^https?:/.test(r.url())) requests.push(r.url())

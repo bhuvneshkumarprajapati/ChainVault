@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { deflateSync } from 'node:zlib'
+import { deflateSync, deflateRawSync, crc32 } from 'node:zlib'
 import { PNG } from 'pngjs'
 
 const sample = 'assets/scan-demo.png'
@@ -66,19 +66,20 @@ function pdfFixture(pages, layer = false, formFlags = null) {
 test('local AI on an edited scan, clean scan, disabled and unsupported formats', async ({
   page,
 }) => {
-  await page.goto('/#check')
+  await page.goto('/#verify')
   await page.setViewportSize({ width: 360, height: 870 })
   const requests = []
   page.on('request', (r) => {
     if (/^https?:/.test(r.url()) && !r.url().endsWith('mark.svg')) requests.push(r.url())
   })
   await page.context().setOffline(true)
-  await page.click('#demoScan')
+  await expect(page.locator('#originalRow')).toBeHidden()
+  await expect(page.locator('#submit')).toBeHidden()
+  await page.setInputFiles('#file', sample)
   const panel = page.locator('#scanReport')
   await expect(panel).toContainText('Texture variation')
   await expect(panel).toContainText('middle right')
-  await expect(page.locator('#badge')).toHaveText('Mismatch')
-  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
+  await expect(page.locator('#verdictTitle')).toHaveText('Likely edited')
   await expect(panel.locator('img')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   if (process.env.CV_CAPTURE)
@@ -86,15 +87,18 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
   const download = page.waitForEvent('download')
   await page.click('#saveReport')
   const report = JSON.parse(readFileSync(await (await download).path()))
-  expect(report.verdict.label).toBe('Not verified')
+  expect(report.verdict.label).toBe('Likely edited')
+  expect(report.comparisons).toEqual([])
+  expect(report.registryStatus).toBeNull()
+  expect(report.verdict.verified).toBe(false)
   expect(report.ai.pages[0].status).toBe('flag')
   expect(report.ai.pages[0].preview).toBeUndefined()
   expect(JSON.stringify(report).length).toBeLessThan(3000)
   await page.setInputFiles('#file', clean)
-  await page.click('#submit')
   await expect(panel).toContainText('No edit pattern detected')
-  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
-  await expect(page.locator('#badge')).toHaveText('Inconclusive')
+  await expect(page.locator('#verdictTitle')).toHaveText('No edits detected')
+  await page.click('#issuerMode')
+  await page.uncheck('#includeRegistry')
   await page.uncheck('#aiEnabled')
   await expect(panel).toHaveCount(0)
   await page.click('#submit')
@@ -114,7 +118,7 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
 test('PDF scans run locally, disclose coverage, and distinguish layout from texture', async ({
   page,
 }) => {
-  await page.goto('/#check')
+  await page.goto('/#compare')
   await page.context().setOffline(true)
   const panel = page.locator('#scanReport')
   await page.setInputFiles('#file', pdfFixture(6))
@@ -149,21 +153,21 @@ test('offline HTML includes the AI and a demonstration with no registry requests
   await page.context().setOffline(true)
   await expect(page.locator('#includeRegistry')).not.toBeChecked()
   await page.click('#demoOriginal')
-  await expect(page.locator('#verdictTitle')).toHaveText('Original document verified')
-  await expect(page.locator('#verdictReason')).toContainText('Example only')
+  await expect(page.locator('#verdictTitle')).toHaveText('No edits detected')
+  await expect(page.locator('#verdictReason')).toContainText('print areas')
   if (process.env.CV_CAPTURE)
     await page
       .locator('#workspace')
       .screenshot({ path: '/workspace/scratch/cv-verified-original.png' })
   await page.click('#demoScan')
-  await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
+  await expect(page.locator('#verdictTitle')).toHaveText('Likely edited')
   await expect(page.locator('#scanReport')).toContainText('Texture variation')
   if (process.env.CV_CAPTURE)
     await page.locator('#workspace').screenshot({ path: '/workspace/scratch/ai-workspace.png' })
 })
 
 test('a JPEG can be screened independently of an exact reference match', async ({ page }) => {
-  await page.goto('/#check')
+  await page.goto('/#compare')
   const bytes = await page.evaluate(async (src) => {
     const im = new Image()
     im.src = 'data:image/png;base64,' + src
@@ -197,7 +201,7 @@ test('a JPEG can be screened independently of an exact reference match', async (
 test('writable PDF fields are labeled separately from verification, even when AI is disabled', async ({
   page,
 }) => {
-  await page.goto('/#check')
+  await page.goto('/#compare')
   await page.uncheck('#aiEnabled')
   for (const flags of [0, 1]) {
     await page.setInputFiles('#file', pdfFixture(1, false, flags))
@@ -213,7 +217,7 @@ test('writable PDF fields are labeled separately from verification, even when AI
 test('a replacement with the same filename is rehashed against the retained issuer reference', async ({
   page,
 }) => {
-  await page.goto('/#check')
+  await page.goto('/#compare')
   const candidate = (score) => ({
     name: 'result.txt',
     mimeType: 'text/plain',
@@ -238,4 +242,100 @@ test('a replacement with the same filename is rehashed against the retained issu
   await page.click('#submit')
   await expect(page.locator('#verdictTitle')).toHaveText('Not verified')
   await expect(page.locator('#badge')).toHaveText('Exact match')
+})
+
+test('one uploaded PDF checks linked previous saves and the embedded signature without any second input', async ({
+  page,
+}) => {
+  await page.goto('/#verify')
+  await page.context().setOffline(true)
+  const file = pdfFixture(1)
+  const initial = file.buffer.toString('latin1')
+  const prev = /startxref\s+(\d+)\s+%%EOF/.exec(initial)[1]
+  const drawing = '0 g 20 20 140 100 re f'
+  const change =
+    '4 0 obj\n<< /Length ' + drawing.length + ' >>\nstream\n' + drawing + '\nendstream\nendobj\n'
+  const trailer =
+    'xref\n4 1\n' +
+    String(initial.length).padStart(10, '0') +
+    ' 00000 n \ntrailer\n<< /Size 7 /Root 1 0 R /Prev ' +
+    prev +
+    ' >>\nstartxref\n' +
+    (initial.length + change.length) +
+    '\n%%EOF\n'
+  await page.setInputFiles('#file', {
+    ...file,
+    buffer: Buffer.from(initial + change + trailer, 'latin1'),
+  })
+  await expect(page.locator('#verdictTitle')).toHaveText('Changes detected')
+  await expect(page.locator('#verdictReason')).toContainText('Page 1')
+  await page.setInputFiles('#file', 'test/fixtures/signed.pdf')
+  await expect(page.locator('#verdictTitle')).toHaveText('Unchanged since signing')
+  await page.setInputFiles('#file', pdfFixture(6))
+  await expect(page.locator('#localReport')).toContainText('5 of 6 pages inspected')
+  await page.setInputFiles('#file', {
+    name: 'empty.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('not a pdf'),
+  })
+  await expect(page.locator('#verdictTitle')).toHaveText('Inconclusive')
+})
+
+function wordFile(tracked) {
+  const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+  const mark = '<w:r><w:t>PRIVATE</w:t></w:r>'
+  const xml =
+    '<w:document xmlns:w="' +
+    ns +
+    '"><w:body><w:p>' +
+    (tracked ? '<w:ins w:id="1">' + mark + '</w:ins>' : mark) +
+    '</w:p></w:body></w:document>'
+  let body = Buffer.alloc(0),
+    directory = Buffer.alloc(0)
+  for (const [name, content] of [
+    ['[Content_Types].xml', '<Types/>'],
+    ['word/document.xml', xml],
+  ]) {
+    const raw = Buffer.from(content),
+      data = deflateRawSync(raw),
+      local = Buffer.alloc(30),
+      central = Buffer.alloc(46)
+    local.writeUInt32LE(0x04034b50)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(8, 8)
+    local.writeUInt32LE(crc32(raw), 14)
+    local.writeUInt32LE(data.length, 18)
+    local.writeUInt32LE(raw.length, 22)
+    local.writeUInt16LE(name.length, 26)
+    central.writeUInt32LE(0x02014b50)
+    local.copy(central, 6, 4, 30)
+    central.writeUInt32LE(body.length, 42)
+    directory = Buffer.concat([directory, central, Buffer.from(name)])
+    body = Buffer.concat([body, local, Buffer.from(name), data])
+  }
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50)
+  end.writeUInt16LE(2, 8)
+  end.writeUInt16LE(2, 10)
+  end.writeUInt32LE(directory.length, 12)
+  end.writeUInt32LE(body.length, 16)
+  return {
+    name: 'example.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.concat([body, directory, end]),
+  }
+}
+test('Word changes are read locally, untracked text is inconclusive and no document text is displayed', async ({
+  page,
+}) => {
+  await page.goto('/#check')
+  await page.context().setOffline(true)
+  for (const tracked of [true, false]) {
+    await page.setInputFiles('#file', wordFile(tracked))
+    await expect(page.locator('#verdictTitle')).toHaveText(
+      tracked ? 'Tracked edits found' : 'Inconclusive',
+    )
+    await expect(page.locator('#result')).not.toContainText('PRIVATE')
+    await expect(page.locator('#editability')).toContainText('Editable format')
+  }
 })

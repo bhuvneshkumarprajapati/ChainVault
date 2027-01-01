@@ -1,8 +1,17 @@
 # Local AI edit screening
 
-Open **Quick Verify** or the standalone **ChainVault-Check.html**. Select **Try original** or **Try edited copy** to compare two versions of a fictional record against the same built-in original. The example turns registry lookup off. For a file of your own, leave **AI edit screening** checked, select a JPG, PNG or PDF, then select **Verify document**. An original, account and wallet are optional for the offline checker.
+Open **Quick Verify** or the offline **ChainVault-Check.html**. Choose or drop one file under **Single file**. No comparison file, fingerprint, account or server request is needed to analyze it. The private hosted site still requires its owner’s access. **Try original** and **Try edited copy** each call the same scanner with the selected sample only.
 
-The top result comes from the [verification evidence](file-checks.md), independent of texture or overlapping text. Expand **AI screening details** to see the following observations.
+## Reading the single-file result
+
+A file can be fabricated from scratch without leaving edit traces. The result describes observable changes. Only **Issuer verification** checks [independent evidence](file-checks.md).
+
+- **No edits detected** means the checked pages had enough print texture or readable PDF layout and no supported edit signals. It cannot exclude an earlier change followed by a fresh export, reprint or rescan.
+- **Likely edited** needs a model flag plus a smoother region between two abrupt changes in paper texture around print. Genuine labels, stamps and compression can resemble edits. A lone model flag or text overlap is **Inconclusive**. The orange outline is approximate.
+- **Changes detected** means a page count or visible rendering differs from a linked previous save inside this PDF. The browser follows the final PDF trailer’s previous cross-reference pointer when supported and renders up to five corresponding pages in memory. It does not display or export the earlier revision. A routine form entry or annotation can cause this finding. Rewritten files may have no linked history.
+- **Unchanged since signing** describes a matching embedded PDF signature. A mismatched digest is reported separately from data appended after the signed range. Neither identifies the signer or guarantees that the contents are true.
+- **Tracked edits found** means the Word body retains tracked insertions, deletions or moves. The scanner reads at most 2 MiB of decompressed body XML, without exposing its text. If edits were accepted, tracking was disabled or the body cannot be read, the result is **Inconclusive**.
+- **Inconclusive** also applies to insufficient evidence, incomplete coverage without a decisive finding, and unsupported inputs. The single-file JSON report keeps the assessment separate from proof of authenticity.
 
 ## Interpreting the screening details
 
@@ -27,7 +36,7 @@ Do not make a decision about a person or reject a document on this result alone.
 
 CV-Scan-1 uses 54 depth-three boosted trees. The 640 synthetic training pages were generated as 320 clean and edited pairs. They vary simulated noise, lighting, blur, type, compression and the background used to replace one numeric field. The 200 development pages and 200 test pages use distinct random seeds with the **same basic synthetic layout**. No customer documents were used.
 
-The bundled JavaScript model flagged 93 of 100 edited test pages. The highlighted center fell inside the replaced field on 88 of those pages. The model missed 7 edits and flagged 1 of 100 unmodified pages. This measures a narrow simulated task. Real-world performance, multilingual layouts and other forms of fraud have not been validated. No model score represents a probability that a document is fake.
+The bundled JavaScript model flagged 93 of 100 edited test pages. The highlighted center fell inside the replaced field on 88 of those pages. The model missed 7 edits and flagged 1 of 100 unmodified pages. Requiring the additional boundary check for **Likely edited** gave 85 such findings on the 100 edited pages and 1 on the 100 unmodified pages. These signals can be correlated. The remaining texture flags alone are inconclusive. This measures a narrow simulated task. Real-world performance, multilingual layouts and other forms of fraud have not been validated. No model score represents a probability that a document is fake.
 
 ## Reproduce
 

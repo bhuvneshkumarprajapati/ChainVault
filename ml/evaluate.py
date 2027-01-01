@@ -25,6 +25,8 @@ try:
             engine.stdin.flush()
             value = json.loads(engine.stdout.readline())
             results[value['status']] += 1
+            if value.get('band'):
+                results['texture and band'] += 1
             if edited and value['status'] == 'flag':
                 x, y = W * value['x']/100, H * value['y']/100
                 if left <= x <= right and top <= y <= bottom:

@@ -5,7 +5,7 @@ import { Certificate, ContentInfo, SignedData } from 'pkijs'
 import { sha256 } from './model.js'
 
 const unavailable = (message) => ({ state: 'unknown', message })
-const failed = (message) => ({ state: 'warning', message })
+const failed = (message, integrity) => ({ state: 'warning', message, integrity })
 const cmsData = '1.2.840.113549.1.7.1'
 const strongHashes = ['2.16.840.1.101.3.4.2.1', '2.16.840.1.101.3.4.2.2', '2.16.840.1.101.3.4.2.3']
 function readDER(bytes, padded = false) {
@@ -71,6 +71,7 @@ async function cms(signature, content, pin, padded) {
     if (error.message.includes("Message digest doesn't match"))
       return failed(
         'The signed digest differs from the file. Request a fresh copy from the issuer.',
+        'mismatch',
       )
     throw error
   }
@@ -80,7 +81,7 @@ async function cms(signature, content, pin, padded) {
   const fingerprint = await sha256(cert.toSchema().toBER(false))
   const today = Date.now()
   const current = cert.notBefore.value.getTime() <= today && cert.notAfter.value.getTime() >= today
-  const detail = { fingerprint, current }
+  const detail = { fingerprint, current, integrity: 'intact' }
   if (pin && fingerprint !== pin)
     return {
       ...failed('The signature uses a different certificate from the one you supplied.'),
@@ -124,6 +125,7 @@ function pdfSignature(bytes) {
     return {
       error: failed(
         'The PDF has more data after the signed revision. Later changes may be legitimate. Ask the issuer for the final signed version.',
+        'appended',
       ),
     }
   if (

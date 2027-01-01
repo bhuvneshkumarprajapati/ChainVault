@@ -1,9 +1,6 @@
 // Only independently sourced evidence can identify the uploaded bytes.
 // Layout, editability and AI texture findings are never evidence of origin.
-export function verdict(
-  report,
-  { registryStatus, signedIssuer, trusted = false, example = false } = {},
-) {
+export function verdict(report, { registryStatus, signedIssuer, trusted = false } = {}) {
   const { comparisons, evidence, format } = report
   const result = (verified, basis, explanation) => ({
     label: verified ? 'Original document verified' : 'Not verified',
@@ -15,9 +12,7 @@ export function verdict(
     return result(
       false,
       'different',
-      example
-        ? 'Example only. The score changed from 63 to 96. This copy differs from the original.'
-        : 'This file differs from the supplied original or fingerprint. Editing, rescanning or exporting a file can change its bytes.',
+      'This file differs from the supplied original or fingerprint. Editing, rescanning or exporting a file can change its bytes.',
     )
   }
   if (registryStatus === 'Revoked' || registryStatus === 'Expired')
@@ -36,12 +31,6 @@ export function verdict(
     )
   if (evidence?.state === 'warning' || format.warning)
     return result(false, 'warning', evidence?.state === 'warning' ? evidence.message : format.note)
-  if (example && comparisons.length)
-    return result(
-      true,
-      'example',
-      'Example only. The file matches the built-in original byte for byte.',
-    )
   if (registryStatus === 'Active' && signedIssuer)
     return result(
       true,
