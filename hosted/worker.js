@@ -1,3 +1,4 @@
+import { digiReady, handleDigi } from '../server/digilocker.js'
 import { portal } from '../server/portal.js'
 // Hosted equivalent of server/http.js. Every issue or revocation is a single
 // immutable D1 row. Unique heights serialize competing Worker instances.
@@ -331,7 +332,12 @@ async function api(request, env, url) {
     idle = state
     return send(data, code)
   }
-  if (path === 'session') return finish({ issuer: authenticated ? issuer : null, chain })
+  if (path === 'session')
+    return finish({
+      issuer: authenticated ? issuer : null,
+      chain,
+      digilocker: digiReady(env, url.origin),
+    })
   if (path === 'chain') return finish({ chain })
   if (path === 'health') return finish({ ok: true, height: chain.height })
   const params = url.searchParams
@@ -408,6 +414,8 @@ export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url)
+      if (url.pathname.startsWith('/api/digilocker/'))
+        return await handleDigi(url, request.method, request.headers, env)
       if (url.pathname.startsWith('/api/')) return await api(request, env, url)
       if (['/contactus.html', '/privacy.html'].includes(url.pathname))
         return Response.redirect(

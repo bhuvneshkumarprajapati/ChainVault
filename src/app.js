@@ -1,10 +1,11 @@
+import { digiPanel } from './digilocker.js'
 import { sharedRegistry } from './shared.js'
 import './icons.js'
 import { browserRegistry, walletRegistry, networks } from './registry.js'
 import { screen, attachScreen } from './screen.js'
 import demoScan from '../.artifacts/changed.pdf'
 import demoOriginal from '../test/fixtures/signed.pdf'
-import { inspectSingle, pageCoverage, withRegistry } from './single.js'
+import { inspectSingle, pageCoverage, withRegistry, withDigi } from './single.js'
 import { verdict, editability } from './verdict.js'
 import { inspect } from './inspect.js'
 import { status, normalize, fingerprint, issuable } from './model.js'
@@ -128,8 +129,11 @@ function scope() {
   $('agree').required = !!registry.address && route === 'issue'
 }
 
-let savedChecks = null
+let savedChecks = null,
+  closeDigi
 function clearReport() {
+  closeDigi?.()
+  closeDigi = undefined
   $('resultHead').append($('badge'))
   show('badge', true)
   show('data', true)
@@ -613,7 +617,10 @@ function drawQR(area, report, line) {
   }
   if (incomplete) panel.append(element('p', 'QR scanning was incomplete on part of the document.'))
   panel.append(
-    element('strong', 'DigiLocker record not checked'),
+    element(
+      'strong',
+      report.digilocker ? 'Secure QR not verified separately' : 'DigiLocker record not checked',
+    ),
     element(
       'p',
       'For a DigiLocker code, use the QR scanner in the official mobile app. Match the returned name, certificate number and marks with the PDF.',
@@ -744,11 +751,26 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
           Unavailable: 'Lookup failed. Try again or check with the issuer.',
         }[registryStatus] || registryStatus + ' · ' + signedIssuer
       line('ChainVault', copy)
-      if (report.localDecision && report.localDecision !== decision)
-        line('File check', report.localDecision.label + '. ' + report.localDecision.explanation)
     }
-    if (!decision.verified && !registryStatus && !evidence?.chain)
+    if (report.digilocker)
+      line(
+        'DigiLocker',
+        report.digilocker.match
+          ? 'Exact match with the selected issued PDF.'
+          : 'Different file from the selected issued PDF.',
+      )
+    if (report.localDecision && report.localDecision !== decision)
+      line('File check', report.localDecision.label + '. ' + report.localDecision.explanation)
+    if (!decision.verified && !registryStatus && !report.digilocker && !evidence?.chain)
       line('Issuer', 'Unverified. This does not mean the document is fake.')
+    if (server && format.kind === 'PDF' && !format.warning && !fileInfo.example) {
+      closeDigi = digiPanel(area, server.digilocker, element, report, digest, (match) => {
+        if (!single || digest !== fileInfo?.digest) return
+        const next = withDigi(report, match)
+        renderResult(digest, next.state, '', null, null, next)
+        $('verdictTitle').scrollIntoView({ block: 'center' })
+      })
+    }
     drawQR(area, report, line)
     issuerLookup(area, report, digest)
     if (ai?.total)

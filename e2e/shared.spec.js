@@ -93,6 +93,8 @@ test('shared issuance and QR verification in a different browser profile', async
   await guest.goto(origin + '/#verify')
   await guest.setInputFiles('#file', sample)
   await expect(guest.locator('#verdictTitle')).toHaveText('No clear signs of editing')
+  await expect(guest.locator('#digiPanel')).toContainText('DigiLocker comparison unavailable')
+  await expect(guest.locator('#digiStart')).toHaveCount(0)
   const sent = guest.waitForRequest((r) => r.url() === origin + '/api/verify')
   await guest.click('#issuerLookup')
   expect((await sent).postDataJSON()).toEqual({ digest })

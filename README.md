@@ -16,10 +16,14 @@ Choose a PDF, JPG, PNG or DOCX up to 25 MB under **Single file**. Selecting or d
 
 **DigiLocker or board PDF** — Choose the issued download. ChainVault checks the digital signature using two [India CCA roots](https://cca.gov.in/root_certificate.html) and 40 intermediate certificates. It also scans PDF pages for QR codes and compares readable identifiers with text on the same page. The automatic check runs locally without an account or second upload.
 
-ChainVault does not query DigiLocker. To check a secure code, select **Show QR for mobile scan** and use the [DigiLocker app’s QR scanner](https://www.digilocker.gov.in/web/about/faq). Match the details it returns with the certificate. [What the QR check covers](docs/file-checks.md#qr-checks)
+**Compare with DigiLocker** is available on an HTTPS server with [approved Requester credentials](docs/digilocker.md). After DigiLocker sign-in and consent, ChainVault compares the entire local PDF with one issued PDF. When several are available, choose one. No ChainVault account or second upload is required. The private demo needs partner credentials before this option can go live.
+
+To check a secure code, select **Show QR for mobile scan** and use the [DigiLocker app’s QR scanner](https://www.digilocker.gov.in/web/about/faq). Match the details it returns with the certificate. [What the QR check covers](docs/file-checks.md#qr-checks)
 
 | Document result | Meaning |
 | --- | --- |
+| Matches DigiLocker issued PDF | The entire file matches the selected issued copy. Check current validity with the issuer. |
+| PDF differs from DigiLocker copy | A different version, export, scan or edit can change the file. Check that you selected the right record. |
 | QR details differ | At least one comparable identifier differs. Check the certificate number, roll number or document URI with the issuer. |
 | QR details match | Readable identifiers agree on that page. Both can be copied, so a match cannot prove authenticity. |
 | QR needs issuer verification | A code was read without enough local evidence to authenticate it. Use the issuing service to verify it. |
@@ -157,10 +161,13 @@ The build compiles both Solidity contracts with solc-js and bundles the client a
 - [src/app.js](src/app.js) handles the three views, file selection and registry actions.
 - [src/receipt.js](src/receipt.js) generates PNG receipts and lookup links.
 - [contracts/DocumentRegistry.sol](contracts/DocumentRegistry.sol) stores issuance, expiry and revocation records. Read methods include verifyDocument, count and page. Events include DocumentIssued and DocumentRevoked.
+- [server/digilocker.js](server/digilocker.js) handles the optional consent flow, issued document retrieval and HMAC checks on both servers.
 - [server/portal.js](server/portal.js) implements the inbox and aggregate lookup reporting for both backends.
 - [hosted/worker.js](hosted/worker.js) provides the [Cloudflare Worker and D1 deployment](docs/hosting.md).
 
 ## Privacy
+
+The optional [DigiLocker comparison](docs/digilocker.md) lets the backend retrieve authorized issued-document metadata and one official PDF. The local file and its fingerprint remain in your browser during comparison. The backend uses a short-lived encrypted session cookie and attempts token revocation after use.
 
 In the shared registry, anyone with a fingerprint can retrieve its issuer, dates, document type, optional CID and revocation details. Private audit listings require an issuer session. Keep sensitive data out of metadata, receipts and reasons. Operators control the database, local chain and backups. The database contains the local signing key. Keep it private.
 

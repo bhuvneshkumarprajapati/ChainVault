@@ -1930,3 +1930,17 @@ footer a {
   height: auto;
   image-rendering: pixelated;
 }
+
+#localReport .digiPanel {
+  margin: 14px 0;
+  padding: 15px;
+  background: #241c39;
+  border: 1px solid #51426a;
+  border-radius: 14px;
+}
+#localReport .digiPanel h4 { margin: 0 0 6px; font-size: 1rem; }
+#localReport .digiPanel p { margin: 0; font-size: .875rem; }
+#localReport .digiPanel div { display: flex; flex-wrap: wrap; gap: 8px; }
+#localReport .digiPanel div:not(:empty) { margin-top: 12px; }
+#localReport .digiPanel button { flex: 1 1 auto; }
+#localReport .digiPanel select { width: 100%; min-width: 0; }

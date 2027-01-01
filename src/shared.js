@@ -11,6 +11,7 @@ export function sharedRegistry() {
     time: () => checkedAt,
     async refresh() {
       const session = await request('session')
+      registry.digilocker = session.digilocker === true
       registry.issuer = session.issuer
       registry.chain = session.chain
     },

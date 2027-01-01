@@ -13,7 +13,7 @@ The hosted ChainVault app runs on a Cloudflare Worker with D1 storage. Its datab
 
 Use Node.js 24, run `npm ci`, then `npm run build:worker`. This emits `dist/server/index.js` with the UI, assets and EthereumJS runtime. The build copies the D1 migration directory to `dist/drizzle`. For Sites deployment use the project-specific hosting manifest and D1 binding `DB`. Apply the ordered schema in `drizzle/` before serving requests. The public demo link points to an owner-only sign-in. The deployment manifest, issuer key and environment secrets are excluded from the public source.
 
-The Worker needs three private environment values.
+The registry needs three private environment values. The [optional DigiLocker connection](digilocker.md) requires separate Requester credentials and a registered callback.
 
 | Name | Value |
 | --- | --- |

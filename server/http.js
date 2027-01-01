@@ -1,3 +1,4 @@
+import { digiReady, handleDigi } from './digilocker.js'
 import { portal } from './portal.js'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -91,7 +92,7 @@ async function serveFile(url, res, enabled) {
 
 // The API and the workspace share an origin. No CORS, forwarded-host trust,
 // or public directory serves the SQLite file, backups, sources or secrets.
-export async function createApp({ store, origin }) {
+export async function createApp({ store, origin, env = process.env }) {
   const allowed = new URL(origin)
   const secure = allowed.protocol === 'https:'
   if (
@@ -165,6 +166,12 @@ export async function createApp({ store, origin }) {
         }
         return await serveFile(url, res, !!store)
       }
+      if (store && path.startsWith('/api/digilocker/')) {
+        if (path === '/api/digilocker/start') throttle(req, 'digi:')
+        const result = await handleDigi(url, req.method, new Headers(req.headers), env)
+        res.writeHead(result.status, Object.fromEntries(result.headers))
+        return res.end(Buffer.from(await result.arrayBuffer()))
+      }
       if (!store || !apiPaths.has(path)) fail(404, 'Unknown endpoint.')
       if (req.method !== apiPaths.get(path)) fail(405, 'Method not allowed.')
       if (
@@ -197,7 +204,8 @@ export async function createApp({ store, origin }) {
           return send({ issuer: null })
         }
         const issuer = store.session(secret)
-        if (path === '/api/session') return send({ issuer, chain: ledger.info() })
+        if (path === '/api/session')
+          return send({ issuer, chain: ledger.info(), digilocker: digiReady(env, allowed.origin) })
         if (path === '/api/contact') {
           throttle(req, 'message:')
           validateFields(body, ['name', 'email', 'message'])

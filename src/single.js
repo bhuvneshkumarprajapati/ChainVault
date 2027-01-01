@@ -173,11 +173,53 @@ export function withRegistry(report, registryStatus, signedIssuer) {
     registryStatus === 'Unavailable'
       ? localDecision
       : { ...proof, tone: proof.verified ? 'match' : 'warning' }
-  return {
+  const updated = {
     ...report,
     registryStatus,
     signedIssuer,
     localDecision,
+    decision,
+    state: decision.label,
+    tone: decision.tone,
+    reason: decision.explanation,
+  }
+  return report.digilocker ? withDigi(updated, report.digilocker.match) : updated
+}
+
+// Compare bytes independently of QR decoding, issuer status and signature checks.
+export function withDigi(report, match) {
+  const localDecision = report.localDecision || report.decision
+  const conflict =
+    report.qrCheck?.conflict ||
+    report.evidence?.integrity === 'mismatch' ||
+    ['Revoked', 'Expired'].includes(report.registryStatus)
+  const decision = !match
+    ? {
+        verified: false,
+        tone: 'warning',
+        label: 'PDF differs from DigiLocker copy',
+        explanation:
+          'This PDF differs from the issued file you selected. Check the certificate and version. A fresh export, scan or edit can change the file.',
+      }
+    : conflict
+      ? {
+          verified: false,
+          tone: 'warning',
+          label: 'DigiLocker match needs review',
+          explanation:
+            'The files match, but another check raised a concern. Confirm the current certificate with the issuer.',
+        }
+      : {
+          verified: true,
+          tone: 'match',
+          label: 'Matches DigiLocker issued PDF',
+          explanation:
+            'The entire PDF matches the issued copy retrieved from DigiLocker. Confirm current validity and revocation with the issuer.',
+        }
+  return {
+    ...report,
+    localDecision,
+    digilocker: { match },
     decision,
     state: decision.label,
     tone: decision.tone,

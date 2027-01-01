@@ -62,6 +62,8 @@ async function fixture(t) {
 test('anonymous verification, protected writes, account isolation and public revocation', async (t) => {
   const { call, login, other } = await fixture(t)
   assert.equal((await call('health')).data.ok, true)
+  assert.equal((await call('session')).data.digilocker, false)
+  assert.equal((await call('digilocker/start', {})).code, 503)
   assert.equal((await call('verify', { digest })).data.status, 'Unregistered')
   assert.equal((await call('records', entry)).code, 401)
   assert.equal((await call('audit')).code, 401)
