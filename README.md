@@ -1,12 +1,31 @@
 # ChainVault
 
-Issue a document fingerprint, check a file against a registry, and find out whether an issuer has revoked a record. ChainVault calculates SHA-256 in the browser. The document itself stays on your device.
+Check an unregistered file against a trusted original, inspect digital signatures, or look up an issued record. ChainVault processes documents on your device.
 
 **[Live Demo](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/)**
 
 The live demo requires the owner’s account. To run your own registry, [download the project](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip) or clone this repository.
 
 ![ChainVault homepage](docs/workspace.png)
+
+## Check a document without registration
+
+Open **ChainVault-Check.html** from the [project ZIP](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip) in a modern browser. This self-contained checker works offline without an account, Node.js or a wallet. If you have access to the private site, [open device-only checks](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/#check).
+
+1. Select any nonempty file up to 25 MB. For a scanned certificate or photo, obtain the exact original file or its SHA-256 fingerprint directly from the issuing institution.
+2. Choose **Compare original** to select the trusted copy, or paste its fingerprint. Supported PDF signatures are checked automatically. For other signed files, open **Digital signature options** and select a detached CMS signature. You can also supply the signer’s public certificate from a separate, trusted source.
+3. Choose **Verify document**. Leave the registry checkbox off for a device-only comparison. **Save file checks** downloads an unsigned JSON summary. Treat the fingerprint in that report as sensitive.
+
+| Result | Meaning |
+| --- | --- |
+| Exact match | The supplied reference matches the file’s SHA-256. The reference itself must be trustworthy. |
+| Mismatch | A supplied reference differs. Even rescanning the same paper changes the file. |
+| Signature intact | The signature matches the signed bytes. The signer’s identity remains unconfirmed. |
+| Signer matched | The signature matches the file and the supplied public signing certificate. |
+| Review needed | A signature, file format or certificate check raised a concern. Ask the issuer before relying on the document. |
+| Inconclusive | The available evidence cannot establish authenticity. Check the issuer’s official portal or contact the institution. |
+
+File checks and registry status are independent. An unregistered file can match a trusted original. No visual or structural check can prove that a document is genuine. See [supported evidence and limitations](docs/file-checks.md).
 
 ## Run the full project
 
@@ -100,6 +119,7 @@ The build compiles both Solidity contracts with solc-js and bundles the client a
 - [server/engine.js](server/engine.js) runs [RegistryProofs.sol](contracts/RegistryProofs.sol) with EthereumJS.
 - [src/proof.js](src/proof.js) checks the signed transaction data in the browser and the offline verifier.
 - [src/shared.js](src/shared.js) connects the UI to the shared registry.
+- [src/inspect.js](src/inspect.js) and [src/signature.js](src/signature.js) compare originals and check signed content locally.
 - [src/model.js](src/model.js) handles file hashing, PDF hints, field validation and status rules.
 - [src/registry.js](src/registry.js) provides transactional browser storage and an ethers wallet adapter.
 - [src/app.js](src/app.js) handles the three views, file selection and registry actions.

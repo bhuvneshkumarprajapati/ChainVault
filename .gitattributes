@@ -6,3 +6,5 @@
 app.min.js linguist-generated=true -diff
 *.cmd text eol=crlf
 server/evm.cjs linguist-generated=true -diff
+*.p7s binary
+ChainVault-Check.html linguist-generated=true -diff

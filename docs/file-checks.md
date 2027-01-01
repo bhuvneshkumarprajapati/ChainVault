@@ -1,0 +1,17 @@
+# Device-only file verification
+
+Open the standalone checker, or open the app at `/#check`. This route starts with registry lookup disabled. A hosted page still requires the owner’s site access and reads session state on load. The offline HTML has no account requirement. No document is registered by verifying it.
+
+## Evidence and trust
+
+- **Original comparison** works for any nonempty digital file up to 25,000,000 bytes. The client computes SHA-256 over the complete bytes. Select a copy obtained independently from the issuer. Choosing the same untrusted file twice proves nothing about its origin.
+- **PDF signatures** are checked using the last recognized four-number ByteRange with one excluded hexadecimal Contents value. The signed range must start at byte zero and finish at the end of the file. Later revisions require review. Supported subfilters are adbe.pkcs7.detached and ETSI.CAdES.detached. The check covers signed bytes. It does not interpret page rendering, evaluate permitted edits, or validate a document timestamp.
+- **Detached signatures** accept a DER CMS SignedData file up to 512 KiB with one signer, embedded signer certificate, detached data and a supported SHA-256, SHA-384 or SHA-512 algorithm. A selected signature takes precedence over PDF signature detection. The client uses PKI.js and Web Crypto.
+- **Signer comparison** accepts one public end-entity certificate in PEM or DER form up to 64 KiB. The app compares the signer certificate's SHA-256 fingerprint and checks its validity dates against the device clock. Obtain this certificate separately from the issuer. Never select a private key. Trust chains, signing authority, trusted time, revocation and legal status remain outside this check.
+- **Format checks** look for common PDF, JPEG and PNG markers and expected Office package entries for DOCX, XLSX and PPTX. These are advisory. An encrypted file, an unusual exporter or an incomplete download can trigger a warning. Edited content can still have a valid structure. Other formats support exact comparisons and detached signatures.
+
+The file checker never contacts an issuer or certificate service. If an unsigned scan lacks a trusted reference, verify its document number and details directly with the issuing institution. An image of a signature or stamp cannot be validated as a digital signature.
+
+## Reproducing the checks
+
+Run `npm ci`, then `npm test` and `npm run test:ui` with Chromium installed. The small test-only PDF and the detached signature for the included sample use a self-signed test certificate. The fixtures include only the public certificate. The signing key was discarded. These files have no real-world authority.

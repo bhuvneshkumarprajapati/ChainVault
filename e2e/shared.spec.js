@@ -187,3 +187,25 @@ test('private contact requests reach the issuer inbox, can be resolved and stay 
   await expect(page.locator('#overview')).toBeHidden()
   await expect(page.locator('#messages')).toBeEmpty()
 })
+
+test('device-only checks never send a fingerprint and an unavailable registry keeps the local result', async ({
+  page,
+}) => {
+  await page.goto(origin + '/#check')
+  await expect(page.locator('#includeRegistry')).not.toBeChecked()
+  const posts = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST') posts.push(r.postDataJSON())
+  })
+  await page.setInputFiles('#file', sample)
+  await page.setInputFiles('#original', sample)
+  await page.click('#submit')
+  await expect(page.locator('#badge')).toHaveText('Exact match')
+  expect(posts).toEqual([])
+  await page.route('**/api/verify', (route) => route.abort())
+  await page.check('#includeRegistry')
+  await page.click('#submit')
+  await expect(page.locator('#badge')).toHaveText('Exact match')
+  await expect(page.locator('#data')).toContainText('Registry result unavailable')
+  expect(posts).toEqual([{ digest }])
+})

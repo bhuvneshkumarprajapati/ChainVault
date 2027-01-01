@@ -1,7 +1,8 @@
 import { sharedRegistry } from './shared.js'
 import './icons.js'
 import { browserRegistry, walletRegistry, networks } from './registry.js'
-import { status, normalize, fingerprint } from './model.js'
+import { inspect } from './inspect.js'
+import { status, normalize, fingerprint, issuable } from './model.js'
 import { download, linkFor } from './receipt.js'
 
 const $ = (id) => document.getElementById(id)
@@ -46,7 +47,7 @@ const pageSize = 8
 const views = {
   verify: [
     'Verify a document',
-    'Check a file against the registry or compare it with a trusted fingerprint.',
+    'Check any file without registering it. An original or digital signature helps confirm its source.',
   ],
   issue: ['Issue a record', 'Register a document fingerprint and download a QR receipt.'],
   audit: [
@@ -56,11 +57,21 @@ const views = {
 }
 function showChain() {
   const chain = registry.shared && registry.chain
-  show('chainBar', chain)
+  show('chainBar', chain && (route !== 'verify' || $('includeRegistry').checked))
   if (chain) text('chainLabel', 'Chain ID ' + chain.chainId + ' · ' + short(chain.contract))
 }
 function scope() {
   showChain()
+  const local = route === 'verify' && !$('includeRegistry').checked
+  show('network', !local)
+  text(
+    'lookupLabel',
+    registry.shared
+      ? 'Also check the shared registry by hash'
+      : registry.address
+        ? 'Also check the wallet registry by hash'
+        : 'Also check this browser’s demo records',
+  )
   text('networkName', registry.label)
   show('account', server)
 
@@ -99,12 +110,22 @@ function scope() {
       'The record, including your issuer name and optional CID, can be read by anyone with this fingerprint. Expiry begins at midnight UTC.',
     )
   }
+  if (local)
+    text('scopeCopy', 'Device only · No file, fingerprint or reference is sent to a registry.')
   show('consent', !!registry.address)
   $('agree').checked = false
   $('agree').required = !!registry.address && route === 'issue'
 }
 
+let savedChecks = null
+function clearReport() {
+  show('localReport', false)
+  show('saveReport', false)
+  $('localReport').replaceChildren()
+  savedChecks = null
+}
 function resetPanel() {
+  clearReport()
   current = displayedHash = null
   const issuing = route === 'issue'
   text('resultTitle', issuing ? 'Record preview' : 'Verification result')
@@ -115,7 +136,9 @@ function resetPanel() {
     'emptyCopy',
     issuing
       ? 'Choose a document to preview its fingerprint before registration.'
-      : 'Choose a file or paste its fingerprint to check for a matching record.',
+      : $('includeRegistry').checked
+        ? 'Choose any file or enter its hash. Registration is optional.'
+        : 'Choose a file. You can compare it with an official copy or verify a supported signature.',
   )
   show('details', false)
   show('empty', true)
@@ -127,7 +150,8 @@ function field(label, value) {
   $('data').append(div)
 }
 
-function renderResult(hash, state, description, record, tx) {
+function renderResult(hash, state, description, record, tx, report = null) {
+  clearReport()
   displayedHash = hash
   current = record
   show('empty', false)
@@ -136,6 +160,7 @@ function renderResult(hash, state, description, record, tx) {
   $('badge').dataset.status = state
   const data = $('data')
   data.replaceChildren(element('p', description), element('code', hash))
+  if (report) drawReport(report, hash)
   if (record) {
     field('Type', record.docType)
     field('Issuer', record.issuer || registry.issuer)
@@ -161,9 +186,9 @@ function renderResult(hash, state, description, record, tx) {
     const last = record.proof.revoke || record.proof.issue
     text('proofLabel', 'Signature verified · Block #' + last.height)
   }
-  if (fileInfo?.hints.length)
+  if (fileInfo?.hints.length && !report)
     data.append(element('p', 'Metadata hints only · ' + fileInfo.hints.join(' ')))
-  show('issueLink', state === 'Unregistered' && fileInfo)
+  show('issueLink', state === 'Unregistered' && fileInfo && issuable(fileInfo.name))
   show('revoke', state === 'Active' && (!registry.shared || registry.issuer === record?.issuer))
   show('save', state === 'Active')
   show('share', record && (registry.shared || registry.address) && location.protocol !== 'file:')
@@ -172,7 +197,7 @@ function renderResult(hash, state, description, record, tx) {
     $('result').scrollIntoView({ block: 'nearest' })
 }
 
-async function lookup(hash, comparison = '', tx, track = false) {
+async function lookup(hash, comparison = '', tx, track = false, report = null) {
   const record = await registry.find(hash, track)
   const state = status(record, registry.time())
   let message = {
@@ -184,7 +209,8 @@ async function lookup(hash, comparison = '', tx, track = false) {
   }[state]
   if (!fileInfo) message = 'Hash lookup only. ' + message
   if (tx) message = 'Transaction confirmed. ' + message
-  renderResult(hash, state, comparison + message, record, tx)
+  renderResult(hash, state, comparison + message, record, tx, report)
+  if (report) text('resultTitle', 'Registry status')
 }
 
 function fileDisplay() {
@@ -193,12 +219,16 @@ function fileDisplay() {
     'size',
     fileInfo
       ? fileInfo.size.toLocaleString() + ' bytes · SHA-256 calculated'
-      : 'PDF, DOCX or PNG · Up to 25 MB',
+      : route === 'issue'
+        ? 'PDF, DOCX or PNG · Up to 25 MB'
+        : 'Any file · Up to 25 MB',
   )
   text('browse', fileInfo ? 'Change file' : 'Browse files')
   text(
     'hashLabel',
-    fileInfo ? 'Expected SHA-256 fingerprint (optional)' : 'Or enter a SHA-256 fingerprint',
+    fileInfo || !$('includeRegistry').checked
+      ? 'Expected SHA-256 fingerprint (optional)'
+      : 'Or enter a SHA-256 fingerprint',
   )
   show('remove', fileInfo)
   resetPanel()
@@ -209,19 +239,36 @@ function fileDisplay() {
       'Calculated locally. ' +
         (route === 'issue'
           ? 'Review your details before issuing.'
-          : 'Select Verify document to check the registry.'),
+          : 'Select Verify document to check the file.'),
       null,
     )
 }
 
+function resetOriginal() {
+  $('original').value = ''
+  text('originalName', 'Optional · Get it from the issuer')
+  show('clearOriginal', false)
+}
+function resetSignature() {
+  $('detached').value = ''
+  $('certificate').value = ''
+  $('advancedProof').open = false
+}
 function clearFile() {
+  resetOriginal()
+  resetSignature()
   fileInfo = undefined
   $('file').value = ''
   fileDisplay()
 }
 function setRoute(next) {
+  if (route !== next) {
+    resetOriginal()
+    resetSignature()
+  }
   route = next
-  const anchor = location.hash.split('/')[0] || '#home'
+  const anchor =
+    location.hash.split('/')[0] || '#' + (document.documentElement.dataset.start || 'home')
   const home =
     route === 'verify' &&
     ['#home', '#architecture', '#protocol-architecture', '#privacy', '#contact'].includes(anchor)
@@ -337,11 +384,90 @@ async function run(task) {
   }
 }
 
+function drawReport(report, digest) {
+  const area = $('localReport')
+  const { state, tone, reason, format, evidence, comparisons } = report
+  area.dataset.tone = tone
+  show('localReport', true)
+  show('saveReport', true)
+  const line = (label, copy) => {
+    const row = element('div', undefined, 'checkLine')
+    row.append(element('strong', label), element('span', copy))
+    area.append(row)
+  }
+  area.append(element('h3', 'File checks · ' + state), element('p', reason))
+  for (const item of comparisons) line(item.label, item.match ? 'Matches' : 'Different')
+  if (evidence || format.pdf || $('certificate').files.length) {
+    line(
+      evidence?.source || 'Digital signature',
+      evidence?.message || 'No supported embedded signature detected.',
+    )
+    if (evidence?.fingerprint) {
+      const more = element('details')
+      more.append(
+        element('summary', 'Signer certificate'),
+        element('p', 'SHA-256 fingerprint'),
+        element('code', evidence.fingerprint),
+        element('p', 'Certificate chain, signing time and revocation were not checked.'),
+      )
+      area.append(more)
+    }
+  }
+  line(format.kind, format.note)
+  if (fileInfo.hints.length) {
+    const more = element('details')
+    more.append(
+      element('summary', 'Metadata hints'),
+      element('p', fileInfo.hints.join(' ') + ' Metadata can be changed.'),
+    )
+    area.append(more)
+  }
+  savedChecks = {
+    checkedAt: new Date().toISOString(),
+    sha256: digest,
+    ...report,
+    scope:
+      'Local file checks only. This is an unsigned summary. Registry status, certificate trust, revocation and issuer identity are not certified.',
+  }
+}
+$('saveReport').onclick = () => {
+  if (!savedChecks) return
+  const link = element('a')
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify(savedChecks, null, 2)], { type: 'application/json' }),
+  )
+  link.download = 'ChainVault-file-check-' + savedChecks.sha256.slice(2, 14) + '.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+}
+$('pickOriginal').onclick = () => $('original').click()
+$('original').onchange = () => {
+  const file = $('original').files[0]
+  if (file) {
+    text('originalName', file.name)
+    show('clearOriginal', true)
+  } else resetOriginal()
+  fileDisplay()
+}
+$('clearOriginal').onclick = () => {
+  resetOriginal()
+  fileDisplay()
+}
+$('clearSignature').onclick = () => {
+  resetSignature()
+  fileDisplay()
+}
+for (const id of ['detached', 'certificate']) $(id).onchange = () => fileDisplay()
+$('includeRegistry').onchange = () => {
+  scope()
+  fileDisplay()
+  notice()
+}
 function choose(file) {
   if (!file) return
   run(async () => {
-    clearFile()
-    fileInfo = await fingerprint(file)
+    if (fileInfo) clearFile()
+    fileInfo = await fingerprint(file, route === 'verify')
     fileDisplay()
   })
 }
@@ -373,6 +499,8 @@ $('work').onsubmit = (event) => {
     resetPanel()
     if (route === 'issue') {
       if (!fileInfo) throw Error('Select a document to issue.')
+      if (!issuable(fileInfo.name))
+        throw Error('Issuance supports PDF, DOCX or PNG. Quick Verify accepts any file.')
       const digest = fileInfo.digest
       const expiresAt = $('expiry').valueAsNumber / 1000 || 0
       if (await registry.find(digest)) {
@@ -391,17 +519,30 @@ $('work').onsubmit = (event) => {
       await lookup(digest, '', tx)
     } else {
       const expected = $('expected').value.trim()
-      const digest = fileInfo?.digest || normalize(expected)
-      if (fileInfo && expected && digest !== normalize(expected)) {
-        renderResult(
-          digest,
-          'Mismatch',
-          'The file differs from the supplied fingerprint. Registry lookup skipped.',
-          null,
-        )
+      const original = $('original').files[0]
+      const signature = $('detached').files[0]
+      const certificate = $('certificate').files[0]
+      const search = $('includeRegistry').checked
+      if (!fileInfo) {
+        if (!search || original || signature || certificate)
+          throw Error('Select the document to check first.')
+        await lookup(normalize(expected), '', undefined, true)
         return
       }
-      await lookup(digest, fileInfo && expected ? 'Hashes match. ' : '', undefined, true)
+      const { digest } = fileInfo
+      const report = await inspect(fileInfo, { original, expected, signature, certificate })
+      const localResult = (msg) =>
+        renderResult(digest, report.state, msg + ' · SHA-256', null, null, report)
+      if (!search || report.state === 'Mismatch') {
+        localResult(search ? 'Registry lookup skipped' : 'Checked on this device')
+        return
+      }
+      try {
+        await lookup(digest, expected ? 'Hashes match. ' : '', undefined, true, report)
+      } catch (error) {
+        localResult('Registry result unavailable')
+        notice(explain(error))
+      }
     }
   })
 }
@@ -643,7 +784,14 @@ window.ethereum?.on?.('chainChanged', () => {
 function navigate() {
   run(async () => {
     requestedChain = requestedAddress = null
-    const [view, hash, network, address] = location.hash.slice(1).split('/')
+    const [view, hash, network, address] = (
+      location.hash.slice(1) ||
+      document.documentElement.dataset.start ||
+      'home'
+    ).split('/')
+    if (['check', 'verify', 'home', 'proof', 'sepolia'].includes(view))
+      $('includeRegistry').checked = view !== 'check'
+    if (view === 'proof' || view === 'check') resetOriginal()
     $('expected').value = ''
     setRoute(Object.hasOwn(views, view) ? view : 'verify')
     if (route === 'audit') await list()

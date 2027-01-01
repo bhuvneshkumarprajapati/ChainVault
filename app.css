@@ -1504,3 +1504,118 @@ footer a {
     font-size: 13px;
   }
 }
+
+.reference,
+#lookupOption {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.reference .outline {
+  font-size: 14px;
+  padding: 8px 12px;
+}
+#originalName {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 105px;
+}
+#clearOriginal {
+  font-size: 13px;
+}
+#advancedProof summary {
+  font-size: 14px;
+  padding: 15px 0;
+}
+#advancedProof p,
+#localReport p {
+  font-size: 14px;
+  line-height: 1.56;
+  margin: 8px 0 12px;
+}
+#advancedProof input[type='file'] {
+  height: auto;
+  padding: 10px;
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 13px;
+}
+#advancedProof input::file-selector-button {
+  color: var(--ink);
+  border: 0;
+  background: #3f335c;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+#clearSignature {
+  margin-bottom: 16px;
+}
+#lookupOption {
+  flex-wrap: nowrap;
+  font-size: 14px;
+  cursor: pointer;
+}
+#lookupOption input {
+  margin: 0;
+  accent-color: #bca5ff;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+#localReport {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  margin-top: 8px;
+}
+#localReport h3 {
+  font-size: 17px;
+  color: #d8c7ff;
+}
+#localReport[data-tone='warning'] h3 {
+  color: #ffd4a3;
+}
+#localReport[data-tone='match'] h3 {
+  color: #a6f2cc;
+}
+#localReport p {
+  color: #ded7f3;
+}
+#localReport summary {
+  font-size: 14px;
+  padding: 12px 0;
+}
+.checkLine {
+  display: grid;
+  grid-template-columns: minmax(84px, 29%) 1fr;
+  gap: 12px;
+  font-size: 14px;
+  padding: 8px 0;
+}
+.checkLine strong {
+  color: #bfb5db;
+  font-weight: 600;
+}
+#badge[data-status='Review needed'] {
+  background: #573d2d;
+  color: #ffe5bf;
+}
+#badge[data-status='Exact match'],
+#badge[data-status='Signer matched'] {
+  background: #21443e;
+  color: #bcffe5;
+}
+@media (max-width: 460px) {
+  .checkLine {
+    display: block;
+  }
+  .checkLine strong {
+    display: block;
+    margin-bottom: 3px;
+  }
+  .reference .outline {
+    padding: 8px;
+  }
+}

@@ -93,6 +93,11 @@ writeFileSync(
 )
 
 const notices = [
+  'pkijs/LICENSE',
+  'asn1js/LICENSE',
+  '@peculiar/utils/LICENSE',
+  'bytestreamjs/LICENSE',
+  'pkijs/node_modules/@noble/hashes/LICENSE',
   'ethers/LICENSE.md',
   '@adraffy/ens-normalize/LICENSE',
   '@noble/curves/LICENSE',
@@ -125,6 +130,10 @@ await build({
 const uri = (name, type) => 'data:' + type + ';base64,' + readFileSync(name).toString('base64')
 let html = readFileSync('index.html', 'utf8')
   .replace(
+    '<head>',
+    () => '<head>\n<!--\n' + readFileSync('assets/Manrope-LICENSE.txt', 'utf8').replaceAll('--', '- -') + '\n-->',
+  )
+  .replace(
     '<link rel="stylesheet" href="app.css">',
     () =>
       '<style>' +
@@ -147,3 +156,7 @@ let html = readFileSync('index.html', 'utf8')
       '\n</script></body>',
   )
 writeFileSync('.artifacts/ChainVault.html', html)
+
+const checker = html.replace('<html lang="en">', '<html lang="en" data-start="check">')
+writeFileSync('.artifacts/ChainVault-Check.html', checker)
+writeFileSync('ChainVault-Check.html', checker)

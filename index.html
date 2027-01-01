@@ -36,7 +36,7 @@
       <div class="lead">
         <div class="eyebrow"><i data-icon="shield"></i>Blockchain verification</div>
         <h1>Verify documents<br><span>on the blockchain.</span></h1>
-        <p>Check certificates, contracts and IDs against signed records. Your files stay private on your device.</p>
+        <p>Check certificates, contracts and IDs without registering them. Compare a trusted original or check a digital signature on your device.</p>
         <div class="heroActions">
           <a href="#verify" class="primary"><i data-icon="scan"></i>Quick Verify</a>
           <a class="outline" href="#issue"><i data-icon="plus"></i>Issue a record</a>
@@ -56,7 +56,7 @@
     <div>
       <div id="modeLabel" class="kicker">Quick verify</div>
       <h2 id="title">Verify a document</h2>
-      <p id="subtitle">Check a file against the registry or compare it with a trusted fingerprint.</p>
+      <p id="subtitle">Check any file without registering it. An original or digital signature helps confirm its source.</p>
     </div>
     <button id="network" class="outline"><span class="dot"></span><span id="networkName">Browser demo</span><i data-icon="down"></i></button>
   </div>
@@ -73,11 +73,11 @@
   <div class="workspace" id="workspace">
     <form class="card" id="work">
       <h2>Document</h2>
-      <input hidden type="file" id="file" accept=".pdf,.docx,.png">
+      <input hidden type="file" id="file">
       <div id="zone">
         <div class="upload"><i data-icon="upload"></i></div>
         <strong id="fileLabel">Drag and drop a file here</strong>
-        <span id="size">PDF, DOCX or PNG · Up to 25 MB</span>
+        <span id="size">Any file · Up to 25 MB</span>
         <button type="button" class="outline" id="browse">Browse files</button>
         <button type="button" class="text" id="remove" hidden>Remove file</button>
       </div>
@@ -85,8 +85,23 @@
         <a id="sample" download="sample.pdf" href="assets/sample.pdf">Sample PDF <i data-icon="download"></i></a>
       </div>
       <div id="verifyFields">
+        <div id="originalRow" class="reference">
+          <input hidden type="file" id="original" aria-label="Trusted original">
+          <button class="outline" id="pickOriginal" type="button"><i data-icon="plus"></i>Compare original</button>
+          <span id="originalName">Optional · Get it from the issuer</span>
+          <button type="button" id="clearOriginal" hidden>Remove</button>
+        </div>
         <label for="expected" id="hashLabel">Or enter a SHA-256 fingerprint</label>
         <input id="expected" autocomplete="off" spellcheck="false" placeholder="Paste a 64-character hash">
+        <details id="advancedProof">
+          <summary>Digital signature options</summary>
+          <p>Signed PDFs are checked automatically. For any file you can supply a separate signature from the issuer. It takes the place of the embedded PDF signature.</p>
+          <label>Detached signature (.p7s, DER)<input type="file" id="detached" accept=".p7s,.der"></label>
+          <label>Trusted public signer certificate<input type="file" id="certificate" accept=".cer,.crt,.pem,.der"></label>
+          <p>Use the signer’s public certificate from an independent source. Never select a private key.</p>
+          <button type="button" id="clearSignature">Clear signature options</button>
+        </details>
+        <label id="lookupOption"><input type="checkbox" id="includeRegistry" checked> <span id="lookupLabel">Also check the registry</span></label>
       </div>
       <div id="issueFields" hidden>
         <div class="pair">
@@ -107,6 +122,7 @@
         <p id="emptyCopy">Choose a file or paste its fingerprint to check for a matching record.</p>
       </div>
       <div id="details" hidden>
+        <section id="localReport" hidden aria-label="File checks"></section>
         <div id="data"></div>
         <button id="viewProof" hidden><i data-icon="check"></i><span id="proofLabel"></span></button>
         <div class="actions">
@@ -115,6 +131,7 @@
           <button id="revoke" hidden>Revoke</button>
           <button id="share" hidden>Copy lookup link</button>
           <button id="copy" hidden>Copy hash</button>
+          <button id="saveReport" hidden><i data-icon="download"></i>Save file checks</button>
         </div>
       </div>
       <div id="scope"><i data-icon="info"></i><span id="scopeCopy"></span></div>
@@ -161,10 +178,11 @@
   <section class="container help" id="faq">
     <div class="kicker">Questions</div>
     <h2>Using ChainVault</h2>
+    <details><summary>Can I check a document without registering it?</summary><p>Yes. Use a trusted original file or its SHA-256 fingerprint to compare exact bytes. Supported PDF signatures and detached CMS signatures can be checked locally. A certificate sent with an untrusted document cannot establish the issuer’s identity. For a photo, scan or unsigned file without a reference, use the issuing institution’s official records to confirm it.</p><a href="#check">Check on this device only</a></details>
     <details><summary>What does an active result mean?</summary><p>The record exists in the selected registry and has not expired or been revoked. A matching fingerprint confirms the file contents. Check the issuer’s identity independently. An unregistered file may simply belong to a different registry.</p></details>
     <details><summary>How can I try the full workflow?</summary><p>Choose Browser demo from the registry menu to practice. Download the sample PDF, select Issue and choose the file. Save the QR receipt and verify the file. Open Audit log to revoke the entry. Browser demo records remain in this browser profile and can be cleared.</p></details>
     <details><summary>Which blockchain does ChainVault use?</summary><p>The shared registry runs a private Ethereum development chain controlled by its operator. Wallet mode supports Sepolia, Polygon Amoy and local Anvil. Each registry has a separate history. Test networks require a compatible wallet and test tokens.</p><a href="#sepolia">Set up Sepolia</a></details>
-    <details id="privacy"><summary>What information is shared?</summary><p>Verification sends the fingerprint to the selected registry. Anyone with registry access and the hash can see issuer, dates, type, optional CID and revocation details. For registered files the shared registry counts lookups by issuer and UTC day. Contact requests, including your email, go to the registry operator’s private inbox. Browser demo records stay in this browser. Wallet transactions can publish metadata and addresses permanently. Keep sensitive details out of public fields.</p></details>
+    <details id="privacy"><summary>What information is shared?</summary><p>The optional registry lookup sends only the fingerprint for verification. Device-only checks keep the file, original, certificate and fingerprints in this browser. Anyone with registry access and the hash can see issuer, dates, type, optional CID and revocation details. For registered files the shared registry counts lookups by issuer and UTC day. Contact requests, including your email, go to the registry operator’s private inbox. Browser demo records stay in this browser. Wallet transactions can publish metadata and addresses permanently. Keep sensitive details out of public fields.</p></details>
   </section>
 </main>
 <footer><div class="container row"><a href="#home" class="brand"><img src="assets/mark.svg" alt="" width="30">ChainVault</a><a href="#architecture">Architecture</a><a href="#privacy">Privacy</a><a href="#contact">Contact us</a><a href="https://github.com/bhuvneshkumarprajapati/ChainVault">GitHub</a></div></footer>
