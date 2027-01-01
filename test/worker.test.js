@@ -8,6 +8,7 @@ import { verifyProof } from '../src/proof.js'
 function database(t) {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec(readFileSync('drizzle/0000_registry.sql', 'utf8'))
+  sqlite.exec(readFileSync('drizzle/0001_inbox.sql', 'utf8'))
   t.after(() => sqlite.close())
   return {
     sqlite,
@@ -62,6 +63,8 @@ test('deployed Worker serves the client, checks issuer sessions, replays D1 bloc
   }
   const digest = '0x' + '9f'.repeat(32)
   const entry = { digest, docType: 'Certificate' }
+  await call('contact', { name: 'Guest', email: 'guest@example.org', message: 'Test' }, 201)
+  await call('messages', undefined, 401)
   await call('records', entry, 401)
   await call('login', { name: 'College', key }, 403, 'https://another.invalid')
   await call('login', { name: 'College', key: 'wrong' }, 401)
@@ -78,6 +81,12 @@ test('deployed Worker serves the client, checks issuer sessions, replays D1 bloc
   await verifyProof(revoked.record, chain)
   assert.equal((await call('events')).events.length, 2)
   assert.equal((await call('audit')).total, 1)
+  const message = (await call('messages')).rows[0]
+  assert.equal((await call('overview')).pending, 1)
+  await call('resolve', { id: message.id, resolved: true })
+  const summary = await call('overview')
+  assert.equal(summary.pending, 0)
+  assert.equal(summary.revoked, 1)
   await call('logout', {})
   await call('audit', undefined, 401)
   worker = (await import('../dist/server/index.js?third')).default

@@ -1,5 +1,5 @@
 import { sharedRegistry } from './shared.js'
-import { icon } from './icons.js'
+import './icons.js'
 import { browserRegistry, walletRegistry, networks } from './registry.js'
 import { status, normalize, fingerprint } from './model.js'
 import { download, linkFor } from './receipt.js'
@@ -63,10 +63,10 @@ function scope() {
   showChain()
   text('networkName', registry.label)
   show('account', server)
-  show('odooLink', !server)
+
   if (server) {
     text('signedIn', server.issuer || '')
-    text('authButton', server.issuer ? 'Sign out' : 'Issuer sign in')
+    text('authButton', server.issuer ? 'Sign out' : 'Sign in')
   }
   show('historyTools', registry.shared && registry.issuer)
   text(
@@ -172,8 +172,8 @@ function renderResult(hash, state, description, record, tx) {
     $('result').scrollIntoView({ block: 'nearest' })
 }
 
-async function lookup(hash, comparison = '', tx) {
-  const record = await registry.find(hash)
+async function lookup(hash, comparison = '', tx, track = false) {
+  const record = await registry.find(hash, track)
   const state = status(record, registry.time())
   let message = {
     Active: 'Active record in this registry. Verify the issuer independently.',
@@ -221,12 +221,24 @@ function clearFile() {
 }
 function setRoute(next) {
   route = next
+  const anchor = location.hash.split('/')[0] || '#home'
+  const home =
+    route === 'verify' &&
+    ['#home', '#architecture', '#protocol-architecture', '#privacy', '#contact'].includes(anchor)
+  show('home', home)
+  show('overview', false)
+  text(
+    'modeLabel',
+    { verify: 'Quick verify', issue: 'Issuer portal', audit: 'Issuer dashboard' }[route],
+  )
   notice()
   text('title', views[route][0])
   text('subtitle', views[route][1])
-  document.title = views[route][0] + ' | ChainVault'
+  document.title = home
+    ? 'ChainVault | Blockchain document verification'
+    : views[route][0] + ' | ChainVault'
   for (const a of document.querySelectorAll('nav a')) {
-    if (a.hash === '#' + route) a.setAttribute('aria-current', 'page')
+    if (a.hash === (home ? anchor : '#' + route)) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
   locked = !!(registry.shared && !registry.issuer && route !== 'verify')
@@ -236,7 +248,7 @@ function setRoute(next) {
   if (locked) $('records').replaceChildren()
   show('issueFields', route === 'issue')
   show('verifyFields', route === 'verify')
-  $('submit').innerHTML = (route === 'issue' ? 'Issue record' : 'Verify document') + icon('arrow')
+  $('submit').innerHTML = route === 'issue' ? 'Issue record' : 'Verify document'
   scope()
   fileDisplay()
   window.scrollTo(0, 0)
@@ -245,6 +257,7 @@ function setRoute(next) {
 async function list() {
   $('records').replaceChildren()
   if (locked) return
+  if (registry.shared) await dashboard()
   const item = filter && !registry.shared ? await registry.find(filter) : null
   const { rows, total } = registry.shared
     ? await registry.page(offset, pageSize, filter)
@@ -265,14 +278,11 @@ async function list() {
     const state = status(record, registry.time())
     const pill = element('span', state, 'pill')
     pill.dataset.status = state
-    const arrow = element('i')
-    arrow.innerHTML = icon('arrow')
     btn.append(
       element('span', record.docType),
       element('code', short(record.digest)),
       element('time', date(record.issuedAt)),
       pill,
-      arrow,
     )
     btn.onclick = () =>
       run(async () => {
@@ -320,7 +330,7 @@ async function run(task) {
   } finally {
     clearTimeout(timer)
     if (button.textContent === 'Working…')
-      button.innerHTML = (route === 'issue' ? 'Issue record' : 'Verify document') + icon('arrow')
+      button.innerHTML = route === 'issue' ? 'Issue record' : 'Verify document'
     for (const part of parts) part.inert = false
     busy = false
     if (hash !== location.hash && location.hash !== '#' + route) navigate()
@@ -391,7 +401,7 @@ $('work').onsubmit = (event) => {
         )
         return
       }
-      await lookup(digest, fileInfo && expected ? 'Hashes match. ' : '')
+      await lookup(digest, fileInfo && expected ? 'Hashes match. ' : '', undefined, true)
     }
   })
 }
@@ -549,6 +559,7 @@ $('authButton').onclick = () => {
     clearFile()
     $('work').reset()
     $('records').replaceChildren()
+    $('messages').replaceChildren()
     $('data').replaceChildren()
     $('reason').value = ''
     $('query').value = filter = ''
@@ -637,8 +648,14 @@ function navigate() {
     setRoute(Object.hasOwn(views, view) ? view : 'verify')
     if (route === 'audit') await list()
     if (view === 'sepolia') return settings()
-    if (view === 'protocol-architecture') {
-      location.replace('odoo.html#protocol-architecture')
+    if (view === 'contact') {
+      history.replaceState(null, '', '#home')
+      contact()
+      return
+    }
+    if (view === 'architecture' || view === 'protocol-architecture' || view === 'privacy') {
+      if (view === 'privacy') $('privacy').open = true
+      $(view === 'privacy' ? 'privacy' : 'architecture').scrollIntoView()
       return
     }
     if (view !== 'proof') return
@@ -655,7 +672,7 @@ function navigate() {
           'This receipt belongs to a different contract. Confirm the registry with the issuer.',
         )
       }
-      await lookup(digest)
+      await lookup(digest, '', undefined, true)
     } else if (network === 'demo') {
       registry = browserRegistry()
       scope()
@@ -671,6 +688,92 @@ function navigate() {
     }
   })
 }
+
+async function dashboard() {
+  const stats = await server.overview()
+  text('issuedCount', stats.issued)
+  text('activeCount', stats.issued - stats.expired - stats.revoked)
+  text('revokedCount', stats.revoked)
+  text('expiredCount', stats.expired)
+  text('lookupCount', stats.checks)
+  text('pendingCount', stats.pending + ' open')
+  show('overview', true)
+}
+function contact() {
+  show('sent', false)
+  show('contactForm', server)
+  if (!server)
+    text(
+      'contactIntro',
+      'The offline demo has no connection to an issuer. Open your shared registry to send a private message, or report software issues on GitHub.',
+    )
+  dialog('contactDialog')
+}
+for (const a of document.querySelectorAll('a[href="#contact"]'))
+  a.onclick = (e) => {
+    e.preventDefault()
+    contact()
+  }
+$('contactForm').onsubmit = (e) => {
+  e.preventDefault()
+  run(async () => {
+    const form = $('contactForm')
+    const input = Object.fromEntries(new FormData(form))
+    await server.contact(input)
+    form.reset()
+    show('contactForm', false)
+    show('sent', true)
+    $('contactDialog').querySelector('.error').textContent = ''
+    if (route === 'audit' && registry.shared && server.issuer) await dashboard()
+  })
+}
+let mailOffset = 0
+async function inbox() {
+  const data = await server.messages(mailOffset)
+  const area = $('messages')
+  area.replaceChildren()
+  if (!data.rows.length) area.append(element('p', 'Your inbox is empty.'))
+  for (const row of data.rows) {
+    const item = element('article')
+    const action = element('button', row.resolvedAt ? 'Reopen' : 'Mark resolved', 'outline')
+    const reply = element('a', 'Reply by email')
+    reply.href = 'mailto:' + encodeURIComponent(row.email).replace('%40', '@')
+    action.onclick = () =>
+      run(async () => {
+        await server.resolve(row.id, !row.resolvedAt)
+        await inbox()
+        await dashboard()
+      })
+    item.append(
+      element('h3', row.sender),
+      element('p', row.email + ' · ' + date(row.createdAt), 'small'),
+      element('p', row.message),
+      action,
+      reply,
+    )
+    area.append(item)
+  }
+  $('older').disabled = !data.more
+  $('newer').disabled = mailOffset === 0
+  $('mailDialog').querySelector('.error').textContent = ''
+}
+$('openInbox').onclick = () =>
+  run(async () => {
+    mailOffset = 0
+    await inbox()
+    dialog('mailDialog')
+  })
+$('mailDialog').onclose = () => $('messages').replaceChildren()
+$('older').onclick = () =>
+  run(async () => {
+    mailOffset += 10
+    await inbox()
+  })
+$('newer').onclick = () =>
+  run(async () => {
+    mailOffset = Math.max(0, mailOffset - 10)
+    await inbox()
+  })
 async function start() {
   let warning
   if (server) {

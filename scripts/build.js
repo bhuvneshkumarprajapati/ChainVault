@@ -126,18 +126,19 @@ const uri = (name, type) => 'data:' + type + ';base64,' + readFileSync(name).toS
 let html = readFileSync('index.html', 'utf8')
   .replace(
     '<link rel="stylesheet" href="app.css">',
-    () => '<style>' + readFileSync('app.css', 'utf8') + '</style>',
+    () =>
+      '<style>' +
+      readFileSync('app.css', 'utf8').replace(
+        'assets/manrope.woff2',
+        uri('assets/manrope.woff2', 'font/woff2'),
+      ) +
+      '</style>',
   )
   .replace('<script defer src="app.min.js"></script>', '')
   .replaceAll('assets/mark.svg', uri('assets/mark.svg', 'image/svg+xml'))
   .replace('assets/seal.svg', uri('assets/seal.svg', 'image/svg+xml'))
   .replace('assets/sample.pdf', uri('assets/sample.pdf', 'application/pdf'))
-  .replace('href="odoo.html"', 'href="https://chainvault.odoo.com/"')
-  .replace(
-    'href="privacy.html"',
-    'href="https://github.com/bhuvneshkumarprajapati/ChainVault#privacy"',
-  )
-  .replace('href="contactus.html"', 'href="https://chainvault.odoo.com/contactus"')
+  .replace('assets/vault.svg', uri('assets/vault.svg', 'image/svg+xml'))
   .replace(
     '</body>',
     () =>

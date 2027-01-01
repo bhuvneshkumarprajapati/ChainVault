@@ -13,31 +13,56 @@
 <body>
 <header>
   <div class="container bar">
-    <a href="#verify" class="brand"><img src="assets/mark.svg" alt="" width="36">ChainVault</a>
-    <nav aria-label="Workspace">
-      <a href="#verify"><i data-icon="check"></i>Verify</a>
-      <a href="#issue"><i data-icon="plus"></i>Issue</a>
-      <a href="#audit"><i data-icon="book"></i>Audit log</a>
+    <a href="#home" class="brand"><img src="assets/mark.svg" alt="" width="36">ChainVault</a>
+    <nav aria-label="Main">
+      <a href="#home">Home</a>
+      <a href="#verify">Quick Verify</a>
+      <a href="#issue">Issue</a>
+      <a href="#audit">Audit log</a>
+      <a href="#architecture">Architecture</a>
     </nav>
-    <button id="network" class="outline"><span class="dot"></span><span id="networkName">Browser demo</span><i data-icon="down"></i></button>
+    <div class="row utilities">
+      <div id="account" class="row" hidden>
+        <span id="signedIn" class="mono"></span>
+        <button id="authButton">Sign in</button>
+      </div>
+      <a class="outline" href="#contact" id="contactLink">Contact us</a>
+    </div>
   </div>
 </header>
-<main class="container">
-  <noscript>Enable JavaScript to calculate fingerprints and access the registry.</noscript>
+<main>
+  <section class="hero" id="home">
+    <div class="container heroGrid">
+      <div class="lead">
+        <div class="eyebrow"><i data-icon="shield"></i>Blockchain verification</div>
+        <h1>Verify documents<br><span>on the blockchain.</span></h1>
+        <p>Check certificates, contracts and IDs against signed records. Your files stay private on your device.</p>
+        <div class="heroActions">
+          <a href="#verify" class="primary"><i data-icon="scan"></i>Quick Verify</a>
+          <a class="outline" href="#issue"><i data-icon="plus"></i>Issue a record</a>
+        </div>
+      </div>
+      <img class="heroArt" src="assets/vault.svg" width="650" height="540" alt="A checkmarked shield over a stack of connected blockchain blocks">
+    </div>
+    <div class="container benefits">
+      <div><i data-icon="hash"></i><div><strong>SHA-256</strong><span>File fingerprinting</span></div></div>
+      <div><i data-icon="lock"></i><div><strong>Local processing</strong><span>No file uploads</span></div></div>
+      <div><i data-icon="cube"></i><div><strong>Ethereum</strong><span>Smart contracts</span></div></div>
+      <div><i data-icon="qr"></i><div><strong>QR receipts</strong><span>Scan to verify</span></div></div>
+    </div>
+  </section>
+  <div id="registry" class="container">
   <div class="heading">
     <div>
-      <h1 id="title">Verify a document</h1>
+      <div id="modeLabel" class="kicker">Quick verify</div>
+      <h2 id="title">Verify a document</h2>
       <p id="subtitle">Check a file against the registry or compare it with a trusted fingerprint.</p>
     </div>
-    <div id="account" class="row" hidden>
-      <span id="signedIn" class="mono"></span>
-      <button class="outline" id="authButton">Issuer sign in</button>
-    </div>
-    <a id="odooLink" class="external" href="https://chainvault.odoo.com/" target="_blank" rel="noopener noreferrer">Odoo live demo <i data-icon="external"></i></a>
+    <button id="network" class="outline"><span class="dot"></span><span id="networkName">Browser demo</span><i data-icon="down"></i></button>
   </div>
   <button class="chainBar" id="chainBar" hidden>
     <i data-icon="cube"></i><strong>Local Ethereum</strong><span id="chainLabel"></span>
-    <span class="chainAction">View chain <i data-icon="arrow"></i></span>
+    <span class="chainAction">View chain</span>
   </button>
   <p id="notice" role="alert" hidden></p>
   <section class="card" hidden id="access">
@@ -83,7 +108,7 @@
       </div>
       <div id="details" hidden>
         <div id="data"></div>
-        <button id="viewProof" hidden><i data-icon="check"></i><span id="proofLabel"></span><i data-icon="arrow"></i></button>
+        <button id="viewProof" hidden><i data-icon="check"></i><span id="proofLabel"></span></button>
         <div class="actions">
           <button id="issueLink" hidden>Issue this document</button>
           <button id="save" hidden><i data-icon="download"></i>Save QR receipt</button>
@@ -95,6 +120,16 @@
       <div id="scope"><i data-icon="info"></i><span id="scopeCopy"></span></div>
     </aside>
   </div>
+  <section id="overview" hidden aria-label="Issuer overview">
+    <div class="metrics">
+      <div>Total issued<strong id="issuedCount"></strong></div>
+      <div>Active<strong id="activeCount"></strong></div>
+      <div>Revoked<strong id="revokedCount"></strong></div>
+      <div>Expired<strong id="expiredCount"></strong></div>
+      <div>Lookups · 7 days<strong id="lookupCount"></strong></div>
+    </div>
+    <button id="openInbox" class="outline"><i data-icon="mail"></i>Inbox <span id="pendingCount"></span></button>
+  </section>
   <section class="card" id="audit" hidden>
     <form id="search" class="row">
       <input type="search" aria-label="Search fingerprint" id="query" placeholder="Find a full SHA-256 fingerprint">
@@ -107,13 +142,52 @@
     <div id="records" aria-live="polite"></div>
     <div class="row pager"><span id="count"></span><button class="outline" id="prev">Previous</button><button class="outline" id="next">Next</button></div>
   </section>
-  <section class="help">
-    <details><summary>How does verification work?</summary><p>ChainVault calculates a SHA-256 fingerprint in your browser. A match means the bytes agree with the supplied hash. A registry lookup checks the record’s status at the time shown. Always confirm the issuer and registry address independently. The shared registry compares its database with a Solidity contract on a local Ethereum chain. Your browser checks the signed issue and revocation transactions. A hash alone cannot establish authorship or prove fraud.</p></details>
-    <details><summary>How can I try the full workflow?</summary><p>In the shared registry, sign in as an issuer first. You can also choose Browser demo from the registry menu to practice without an account. Download the sample PDF, open Issue and select it. Save the receipt, return to Verify and select the same PDF. Open its entry in Audit log to revoke it. Browser demo data stays in this browser profile on this site until you clear site data. Use the registry selector above to connect a testnet wallet.</p></details>
-    <details id="privacy"><summary>What information is shared?</summary><p>In the shared registry, verifying sends the fingerprint to this server. Anyone with the fingerprint can see the record, including issuer, public metadata and revocation reason. The server stores the fingerprint and a hash of the metadata on its local chain. In browser demo mode the fingerprint, type, expiry, optional CID and revocation history stay in IndexedDB. In wallet mode, lookups send fingerprints to the wallet’s RPC provider. Issuing or revoking publishes metadata and wallet addresses on the selected chain. QR receipts also disclose the fingerprint. Never include confidential details.</p></details>
+  </div>
+  <section id="architecture">
+    <div class="container protocol">
+      <div>
+        <div class="kicker">Architecture</div>
+        <h2>How verification works</h2>
+        <p>The shared registry connects a file fingerprint to a signed Ethereum transaction. Always confirm the issuer and registry before relying on a result.</p>
+        <a class="outline" href="https://github.com/bhuvneshkumarprajapati/ChainVault/tree/main/contracts" target="_blank" rel="noopener">View smart contracts</a>
+      </div>
+      <ol>
+        <li><i data-icon="hash"></i><div><h3>Calculate a fingerprint</h3><p>Your browser reads the file and calculates its SHA-256 hash. Even a one-byte edit changes the fingerprint.</p></div></li>
+        <li><i data-icon="cube"></i><div><h3>Check the registry</h3><p>The server checks the record against its Solidity contract. Your browser verifies the signed issuance and any revocation.</p></div></li>
+        <li><i data-icon="qr"></i><div><h3>Recheck the status</h3><p>Open a QR receipt to see the latest status. Select the original file to confirm its fingerprint matches the receipt.</p></div></li>
+      </ol>
+    </div>
+  </section>
+  <section class="container help" id="faq">
+    <div class="kicker">Questions</div>
+    <h2>Using ChainVault</h2>
+    <details><summary>What does an active result mean?</summary><p>The record exists in the selected registry and has not expired or been revoked. A matching fingerprint confirms the file contents. Check the issuer’s identity independently. An unregistered file may simply belong to a different registry.</p></details>
+    <details><summary>How can I try the full workflow?</summary><p>Choose Browser demo from the registry menu to practice. Download the sample PDF, select Issue and choose the file. Save the QR receipt and verify the file. Open Audit log to revoke the entry. Browser demo records remain in this browser profile and can be cleared.</p></details>
+    <details><summary>Which blockchain does ChainVault use?</summary><p>The shared registry runs a private Ethereum development chain controlled by its operator. Wallet mode supports Sepolia, Polygon Amoy and local Anvil. Each registry has a separate history. Test networks require a compatible wallet and test tokens.</p><a href="#sepolia">Set up Sepolia</a></details>
+    <details id="privacy"><summary>What information is shared?</summary><p>Verification sends the fingerprint to the selected registry. Anyone with registry access and the hash can see issuer, dates, type, optional CID and revocation details. For registered files the shared registry counts lookups by issuer and UTC day. Contact requests, including your email, go to the registry operator’s private inbox. Browser demo records stay in this browser. Wallet transactions can publish metadata and addresses permanently. Keep sensitive details out of public fields.</p></details>
   </section>
 </main>
-<footer class="container row"><span>ChainVault</span><a href="https://chainvault.odoo.com/">Odoo live demo</a><a href="odoo.html">Original UI</a><a href="privacy.html">Privacy</a><a href="contactus.html">Contact</a><a href="https://github.com/bhuvneshkumarprajapati/ChainVault">GitHub ↗</a></footer>
+<footer><div class="container row"><a href="#home" class="brand"><img src="assets/mark.svg" alt="" width="30">ChainVault</a><a href="#architecture">Architecture</a><a href="#privacy">Privacy</a><a href="#contact">Contact us</a><a href="https://github.com/bhuvneshkumarprajapati/ChainVault">GitHub</a></div></footer>
+<dialog id="contactDialog" aria-labelledby="contactTitle">
+  <button class="close" aria-label="Close" type="button">×</button>
+  <h2 id="contactTitle">Contact us</h2>
+  <p id="contactIntro">Send a message to the registry operator. Leave out documents, passwords and keys.</p>
+  <form id="contactForm">
+    <label>Name<input name="name" required autocomplete="name" maxlength="80"></label>
+    <label>Email<input type="email" name="email" required autocomplete="email" maxlength="254"></label>
+    <label>Message<textarea name="message" rows="4" required maxlength="1500"></textarea></label>
+    <button class="primary full">Send message</button>
+  </form>
+  <p id="sent" role="status" hidden>Message saved in the registry operator’s inbox.</p>
+  <p class="error" role="alert"></p>
+</dialog>
+<dialog id="mailDialog" aria-labelledby="mailTitle">
+  <button class="close" aria-label="Close" type="button">×</button>
+  <h2 id="mailTitle">Issuer inbox</h2>
+  <div id="messages"></div>
+  <div class="row"><button class="outline" id="older">Older</button><button class="outline" id="newer">Newer</button></div>
+  <p class="error" role="alert"></p>
+</dialog>
 <dialog id="proofDialog" aria-labelledby="proofTitle">
   <button type="button" class="close" aria-label="Close">×</button>
   <h2 id="proofTitle">Blockchain proof</h2>

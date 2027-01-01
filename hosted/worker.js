@@ -1,3 +1,4 @@
+import { portal } from '../server/portal.js'
 // Hosted equivalent of server/http.js. Every issue or revocation is a single
 // immutable D1 row. Unique heights serialize competing Worker instances.
 import { createEngine } from '../server/engine.js'
@@ -161,9 +162,12 @@ async function open(env) {
 const attempts = new Map()
 async function api(request, env, url) {
   const path = url.pathname.slice(5)
-  const post = ['login', 'logout', 'verify', 'records', 'revoke'].includes(path)
+  const post = ['login', 'logout', 'verify', 'records', 'revoke', 'contact', 'resolve'].includes(
+    path,
+  )
   requireOk(
-    post || ['chain', 'health', 'session', 'audit', 'events'].includes(path),
+    post ||
+      ['chain', 'health', 'session', 'audit', 'events', 'messages', 'overview'].includes(path),
     404,
     'Unknown endpoint.',
   )
@@ -204,6 +208,8 @@ async function api(request, env, url) {
     const allow = {
       login: ['name', 'key'],
       logout: [],
+      contact: ['name', 'email', 'message'],
+      resolve: ['id', 'resolved'],
       verify: ['digest'],
       records: ['digest', 'docType', 'expiresAt', 'cid'],
       revoke: ['digest', 'reason'],
@@ -225,6 +231,41 @@ async function api(request, env, url) {
     '; Path=/; Max-Age=' +
     (token ? 28800 : 0) +
     '; HttpOnly; Secure; SameSite=Strict'
+  const hub = portal(
+    {
+      run: async (query, ...args) =>
+        (
+          await db
+            .prepare(query)
+            .bind(...args)
+            .run()
+        ).meta.changes,
+      all: async (query, ...args) =>
+        (
+          await db
+            .prepare(query)
+            .bind(...args)
+            .all()
+        ).results,
+    },
+    now,
+    (code, message) => {
+      throw new Fault(code, message)
+    },
+  )
+  if (path === 'contact') {
+    const key = 'message:' + (h.get('CF-Connecting-IP') || 'local')
+    const slot = attempts.get(key)
+    const count = slot && slot.until > now() ? slot : { attempts: 0, until: now() + 60 }
+    for (const [k, v] of attempts) if (v.until <= now()) attempts.delete(k)
+    requireOk(
+      ++count.attempts <= 12 && attempts.size < 10000,
+      429,
+      'Too many messages. Wait one minute.',
+    )
+    attempts.set(key, count)
+    return send(await hub.contact(body, issuer), 201)
+  }
   if (path === 'login') {
     const ip = h.get('CF-Connecting-IP') || 'local'
     for (const [key, v] of attempts) if (v.until <= now()) attempts.delete(key)
@@ -259,7 +300,15 @@ async function api(request, env, url) {
     await db.prepare('DELETE FROM issuer_sessions WHERE tokenHash=?').bind(sessionHash).run()
     return send({ issuer: null }, 200, cookie(''))
   }
-  const restricted = ['records', 'revoke', 'audit', 'events'].includes(path)
+  const restricted = [
+    'records',
+    'revoke',
+    'audit',
+    'events',
+    'messages',
+    'resolve',
+    'overview',
+  ].includes(path)
   const authenticated =
     previous &&
     (restricted || path === 'session') &&
@@ -273,6 +322,9 @@ async function api(request, env, url) {
       401,
       'Sign in as the issuer to continue.',
     )
+  if (path === 'messages')
+    return send(await hub.messages(issuer, count(url.searchParams, 'offset', 0, 100000000)))
+  if (path === 'resolve') return send(await hub.resolve(issuer, body))
   const state = await open(env)
   const chain = state.vm.info()
   const finish = (data, code) => {
@@ -283,6 +335,15 @@ async function api(request, env, url) {
   if (path === 'chain') return finish({ chain })
   if (path === 'health') return finish({ ok: true, height: chain.height })
   const params = url.searchParams
+  if (path === 'overview') {
+    const totals = { issued: state.records.size, revoked: 0, expired: 0 }
+    for (const record of state.records.values()) {
+      const value = status(record)
+      if (value === 'Expired') totals.expired++
+      if (value === 'Revoked') totals.revoked++
+    }
+    return finish(await hub.overview(issuer, totals))
+  }
   if (path === 'events') {
     const after = count(params, 'after', 0, Number.MAX_SAFE_INTEGER)
     return finish({ events: state.events.slice(after, after + count(params, 'limit', 25)) })
@@ -299,7 +360,10 @@ async function api(request, env, url) {
   requireOk(typeof body.digest === 'string', 400, 'Missing fingerprint.')
   const digest = checked(() => normalize(body.digest))
   const prior = state.records.get(digest) || null
-  if (path === 'verify') return finish({ record: prior, status: status(prior) })
+  if (path === 'verify') {
+    if (h.get('X-Lookup') === '1') await hub.track(prior?.issuer)
+    return finish({ record: prior, status: status(prior) })
+  }
   const at = now()
   let record
   if (path === 'records') {
@@ -345,18 +409,17 @@ export default {
     try {
       const url = new URL(request.url)
       if (url.pathname.startsWith('/api/')) return await api(request, env, url)
-      if (['/contactus.html', '/odoo.html'].includes(url.pathname))
+      if (['/contactus.html', '/privacy.html'].includes(url.pathname))
         return Response.redirect(
-          'https://chainvault.odoo.com/' + (url.pathname === '/contactus.html' ? 'contactus' : ''),
+          url.origin + (url.pathname === '/privacy.html' ? '/#privacy' : '/#contact'),
           302,
         )
       const name = url.pathname === '/' ? '/index.html' : url.pathname
       if (!Object.hasOwn(assets, name)) return new Response('Not found', { status: 404, headers })
       const [type, content] = assets[name]
-      const data =
-        type === 'application/pdf'
-          ? Uint8Array.from(atob(content), (c) => c.charCodeAt(0))
-          : content
+      const data = ['application/pdf', 'font/woff2'].includes(type)
+        ? Uint8Array.from(atob(content), (c) => c.charCodeAt(0))
+        : content
       return new Response(request.method === 'HEAD' ? null : data, {
         headers: {
           ...headers,

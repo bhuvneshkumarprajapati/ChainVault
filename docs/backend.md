@@ -2,7 +2,7 @@
 
 ## Starting and administering the server
 
-Use Node.js 24 LTS from the project root. The runtime uses the built-in HTTP, crypto and SQLite modules. The compiled client and local EthereumJS engine are included. Neither an RPC service nor an Odoo database is required.
+Use Node.js 24 LTS from the project root. The runtime uses the built-in HTTP, crypto and SQLite modules. The compiled client and local EthereumJS engine are included. The local server works without a separate RPC service.
 
 | Command | Effect |
 | --- | --- |
@@ -28,7 +28,15 @@ All times are Unix seconds. Each response includes the server time. Use JSON bod
 | POST /api/records | Issuer | Send digest and docType with optional expiresAt and cid. Returns the created record with HTTP 201 |
 | POST /api/revoke | Original issuer | Send digest and reason. Only active records can be revoked |
 | GET /api/audit | Issuer | Own documents, newest first. Optional offset, limit and exact digest |
+| POST /api/contact | Public | Send name, email and message. HTTP 201 confirms storage in the operator inbox |
+| GET /api/messages | Issuer | Up to ten messages addressed to the signed-in issuer, optional offset |
+| POST /api/resolve | Recipient | Send a positive integer id and boolean resolved |
+| GET /api/overview | Issuer | Own issued, revoked and expired totals, pending messages and seven-day lookup count |
 | GET /api/events | Issuer | Own issue and revoke events with block details, oldest first. Optional after (exclusive event ID) and limit |
+
+Public endpoints on a private deployment remain behind the site’s access controls. In the Node installation, the first provisioned issuer receives contact requests. In the hosted version, the recipient is College. Only this recipient can list or update the messages in the app. Contact requests are rate limited separately from sign-in attempts. No mail is sent automatically.
+
+For a user-initiated check, send `X-Lookup: 1` with a verification request. A registered result adds one to the issuer’s daily counter. The overview covers the current UTC day and the preceding six days. The counters are aggregate usage metrics and are independent of the signed chain.
 
 Each returned record includes `proof.issue` and, after revocation, `proof.revoke`. See [blockchain proofs](blockchain.md) for the checks and trust model. An integrity mismatch during lookup returns HTTP 503.
 

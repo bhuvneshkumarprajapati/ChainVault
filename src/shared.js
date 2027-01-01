@@ -21,8 +21,12 @@ export function sharedRegistry() {
       await request('logout', {})
       registry.issuer = null
     },
-    async find(digest) {
-      const { record } = await request('verify', { digest })
+    contact: (body) => request('contact', body),
+    messages: (offset) => request('messages?offset=' + offset),
+    resolve: (id, resolved) => request('resolve', { id, resolved }),
+    overview: () => request('overview'),
+    async find(digest, track = false) {
+      const { record } = await request('verify', { digest }, track)
       if (record) {
         if (record.digest !== digest) throw Error('The server returned a different fingerprint.')
         await verifyProof(record, registry.chain)
@@ -72,8 +76,9 @@ export function sharedRegistry() {
       setTimeout(() => URL.revokeObjectURL(url), 30000)
     },
   }
-  async function request(path, body) {
+  async function request(path, body, track = false) {
     const headers = { 'X-ChainVault': '1' }
+    if (track) headers['X-Lookup'] = '1'
     if (body) headers['Content-Type'] = 'application/json'
     if (registry.issuer) headers['X-Issuer'] = registry.issuer
     let response, result

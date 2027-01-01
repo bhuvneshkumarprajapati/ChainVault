@@ -171,3 +171,33 @@ test('SQLite records survive restart and an online backup', async (t) => {
   assert.equal(store.events('College', 0, 100).length, 2)
   store.close()
 })
+
+test('inbox access, issuer-only totals and anonymous lookup counts remain isolated', async (t) => {
+  const { call, login, other, advance } = await fixture(t)
+  const contact = {
+    name: 'Example',
+    email: 'contact@example.org',
+    message: 'Help with a certificate',
+  }
+  await call('contact', contact).then((r) => assert.equal(r.code, 201))
+  assert.equal((await call('contact', { ...contact, email: 'broken' })).code, 400)
+  assert.equal((await call('messages')).code, 401)
+  const owner = await login(),
+    guest = await login('Library', other)
+  assert.equal((await call('messages', undefined, guest)).data.rows.length, 0)
+  const row = (await call('messages', undefined, owner)).data.rows[0]
+  assert.equal(row.message, contact.message)
+  const item = { id: row.id, resolved: true }
+  assert.equal((await call('resolve', item, guest)).code, 404)
+  assert.equal((await call('resolve', item, owner)).data.resolved, true)
+  await call('records', entry, owner)
+  await call('verify', { digest }, {}, { 'X-Lookup': '1' })
+  await call('verify', { digest })
+  const summary = (await call('overview', undefined, owner)).data
+  assert.equal(summary.pending, 0)
+  assert.equal(summary.issued, 1)
+  assert.equal(summary.checks, 1)
+  assert.equal((await call('overview', undefined, guest)).data.checks, 0)
+  advance(86400 * 7)
+  assert.equal((await call('overview', undefined, await login())).data.checks, 0)
+})

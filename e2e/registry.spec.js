@@ -141,19 +141,20 @@ test('standalone build works without external assets', async ({ page }) => {
   await expect(page.locator('.record')).toHaveCount(1)
 })
 
-test('public pages retain working navigation and fit small screens', async ({ page }) => {
-  await page.route('https://**', (request) => request.abort())
+test('home, architecture and privacy stay inside the app on mobile', async ({ page }) => {
+  await page.route('https://**', (r) => r.abort())
   await page.setViewportSize({ width: 390, height: 880 })
-  for (const path of ['odoo', 'privacy', 'contactus']) {
-    await page.goto('/' + path + '.html')
-    await expect(page.locator('main h1')).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-    await page.locator('[data-bs-toggle="offcanvas"]').click()
-    await page.locator('.offcanvas a').filter({ hasText: 'Quick Verify' }).click()
-    await expect(page.locator('#title')).toHaveText('Verify a document')
-  }
+  await page.goto('/')
+  await expect(page.locator('#home')).toBeVisible()
+  await page.click('nav a[href="#architecture"]')
+  await expect(page.locator('#architecture')).toBeInViewport()
+  await page.click('footer a[href="#privacy"]')
+  await expect(page.locator('#privacy')).toHaveAttribute('open', '')
+  await page.click('nav a[href="#verify"]')
+  await expect(page.locator('#title')).toHaveText('Verify a document')
+  await expect(page.locator('#home')).toBeHidden()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
-
 test('concurrent browser tabs cannot issue a duplicate', async ({ context, page }) => {
   const second = await context.newPage()
   const tabs = [page, second]

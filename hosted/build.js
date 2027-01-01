@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 const read = (path) => readFileSync(path, 'utf8')
 const html = read('index.html')
   .replace('<html lang="en">', '<html lang="en" data-registry="server">')
@@ -10,27 +10,19 @@ const html = read('index.html')
   .replaceAll('Local Ethereum', 'Private Ethereum')
   .replace('a local Ethereum chain', 'a private Ethereum chain')
   .replace('its local chain', 'its private chain')
-  .replace('GitHub ↗', 'GitHub')
-  .replace(
-    'href="privacy.html"',
-    'href="https://github.com/bhuvneshkumarprajapati/ChainVault#privacy"',
-  )
 const assets = {
   '/index.html': ['text/html; charset=utf-8', html],
   '/app.min.js': ['text/javascript; charset=utf-8', read('app.min.js')],
-  '/app.css': [
-    'text/css',
-    read('app.css') +
-      '\n#submit svg,.chainAction svg,#viewProof svg:last-child,.record i{display:none}select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#635979 50%),linear-gradient(135deg,#635979 50%,transparent 50%);background-position:calc(100% - 19px) 50%,calc(100% - 14px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px}',
-  ],
+  '/app.css': ['text/css', read('app.css')],
+  '/assets/manrope.woff2': ['font/woff2', readFileSync('assets/manrope.woff2').toString('base64')],
   '/assets/sample.pdf': ['application/pdf', readFileSync('assets/sample.pdf').toString('base64')],
 }
-for (const name of ['mark', 'seal'])
+for (const name of ['mark', 'seal', 'vault'])
   assets['/assets/' + name + '.svg'] = ['image/svg+xml', read('assets/' + name + '.svg')]
 mkdirSync('dist/server', { recursive: true })
 const input = read('hosted/worker.js').replace(
   "import assets from './assets.generated.json'",
-  'const assets=' + JSON.stringify(assets),
+  () => 'const assets=' + JSON.stringify(assets),
 )
 await build({
   stdin: { contents: input, resolveDir: 'hosted' },

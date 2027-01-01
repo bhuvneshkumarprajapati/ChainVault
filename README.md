@@ -2,11 +2,11 @@
 
 Issue a document fingerprint, check a file against a registry, and find out whether an issuer has revoked a record. ChainVault calculates SHA-256 in the browser. The document itself stays on your device.
 
-**[Download the current project](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip)** · [Original Odoo live demo](https://chainvault.odoo.com/) · [Blockchain guide](docs/blockchain.md) · [Project status](STATUS.md)
+**[Live Demo](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/)**
 
-The Odoo link shows the original design. The registry runs locally or as a [hosted Worker with D1](docs/hosting.md). The hosted instance is owner-only. Its URL and issuer credentials stay private. There is no default public blockchain deployment.
+The live demo requires the owner’s account. To run your own registry, [download the project](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip) or clone this repository.
 
-![ChainVault verification workspace](docs/workspace.png)
+![ChainVault homepage](docs/workspace.png)
 
 ## Run the full project
 
@@ -18,7 +18,7 @@ The local chain is controlled by one server operator. Its history has no indepen
 
 1. Extract the entire ZIP to a writable folder and open **Start-ChainVault.cmd**. If you already have a registry, see [upgrading](docs/blockchain.md#upgrading) first.
 2. On the first run, save the issuer name **College** and the issuer sign-in key shown once in the terminal. Press a key to continue. Keep this terminal open.
-3. Open **http://127.0.0.1:3100** and select **Issuer sign in**. Use the saved name and key. You can verify without signing in.
+3. Open **http://127.0.0.1:3100** and select **Sign in**. Use the saved name and key. You can verify without signing in.
 
 ### Terminal
 
@@ -35,13 +35,19 @@ Run the first command once per new issuer. On subsequent starts use only `npm st
 
 ## Try a complete workflow
 
-1. Sign in, download **Sample PDF**, select **Issue** and choose the PDF. Leave expiry blank for this example. Click **Issue record**.
+1. Sign in, choose **Quick Verify**, download **Sample PDF**, select **Issue** and choose the PDF. Leave expiry blank for this example. Click **Issue record**.
 2. Select **Signature verified** to inspect the signed transaction and download the proof JSON. **View chain** shows the latest block, contract and operator.
 3. Save a QR receipt or copy the lookup link. Open that link in a private window. Check the issuer name, then choose the same PDF and select **Verify document** to compare it with the receipt.
 4. In the issuer window, open **Audit log** and select the entry. Revoke it with a reason. Reload the verifier window to see **Revoked**. Choose **Download event history** in the issuer's audit log for a JSON export.
 5. Each fingerprint can be issued only once per registry. For another test use a different PDF, DOCX or PNG up to 25 MB. Metadata hints are informational.
 
 A receipt alone does not check the file. A matching hash establishes byte equality with the expected digest. An unregistered file is not necessarily a forgery. Verify the issuer independently.
+
+## Issuer dashboard and contact
+
+**Audit log** shows totals for issued, active, expired and revoked documents in the shared registry. The seven-day lookup count includes registered records checked through the verification form or shared receipts. It excludes automatic lookups during issuance. The count tracks requests and can include repeat checks by the same visitor.
+
+**Contact us** saves a private message for the registry operator. Open **Audit log** and select **Inbox** to read requests, launch your email application to reply, or mark a request resolved. In offline mode, start the shared server to use contact and inbox features.
 
 ## Choose a registry
 
@@ -99,7 +105,8 @@ The build compiles both Solidity contracts with solc-js and bundles the client a
 - [src/app.js](src/app.js) handles the three views, file selection and registry actions.
 - [src/receipt.js](src/receipt.js) generates PNG receipts and lookup links.
 - [contracts/DocumentRegistry.sol](contracts/DocumentRegistry.sol) stores issuance, expiry and revocation records. Read methods include verifyDocument, count and page. Events include DocumentIssued and DocumentRevoked.
-- [odoo.html](odoo.html) preserves the original design as a labeled archive. Its sample contract and marketing descriptions are historical.
+- [server/portal.js](server/portal.js) implements the inbox and aggregate lookup reporting for both backends.
+- [hosted/worker.js](hosted/worker.js) provides the [Cloudflare Worker and D1 deployment](docs/hosting.md).
 
 ## Privacy
 
@@ -107,4 +114,6 @@ In the shared registry, anyone with a fingerprint can retrieve its issuer, dates
 
 Browser demo records remain in the current profile until site data is cleared. Browser storage can be edited or lost. Wallet lookups disclose fingerprints to the RPC provider. Issuing or revoking on a network publishes hashes, addresses, dates, document types, optional metadata CIDs and revocation reasons. Revocation does not erase the record. A fingerprint can identify a known file. Avoid sensitive data. ChainVault does not upload or pin IPFS content.
 
-The Odoo contact form, account sign-in and search remain external. The archived pages can load third-party styles and fonts. See [privacy details](privacy.html).
+The shared registry stores contact names, email addresses and messages in its private database. The lookup counter stores only the issuer, UTC day and count. Operators should protect the database and backups accordingly.
+
+The UI uses [Manrope](assets/Manrope-LICENSE.txt) under the SIL Open Font License.

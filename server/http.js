@@ -1,3 +1,4 @@
+import { portal } from './portal.js'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { RequestError, parseDigest, sessionLifetime } from './store.js'
@@ -16,16 +17,7 @@ const types = {
   woff2: 'font/woff2',
   webp: 'image/webp',
 }
-const staticFiles = new Set([
-  'index.html',
-  'app.min.js',
-  'app.css',
-  'odoo.html',
-  'contactus.html',
-  'privacy.html',
-  'ui.js',
-  'site.css',
-])
+const staticFiles = new Set(['index.html', 'app.min.js', 'app.css'])
 const apiPaths = new Map([
   ['/api/health', 'GET'],
   ['/api/chain', 'GET'],
@@ -37,6 +29,10 @@ const apiPaths = new Map([
   ['/api/revoke', 'POST'],
   ['/api/audit', 'GET'],
   ['/api/events', 'GET'],
+  ['/api/contact', 'POST'],
+  ['/api/messages', 'GET'],
+  ['/api/resolve', 'POST'],
+  ['/api/overview', 'GET'],
 ])
 
 async function readJson(req) {
@@ -105,11 +101,28 @@ export async function createApp({ store, origin }) {
     throw Error('Use an HTTPS public origin or an HTTP loopback origin.')
   const cookieName = secure ? '__Host-cvsession' : 'cvsession'
   const ledger = store ? await openLedger(store) : null
+  let hub
+  if (store) {
+    const db = store.db
+    db.exec(
+      (await readFile(new URL('../drizzle/0001_inbox.sql', import.meta.url), 'utf8'))
+        .replaceAll('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ')
+        .replaceAll('CREATE INDEX ', 'CREATE INDEX IF NOT EXISTS '),
+    )
+    hub = portal(
+      {
+        run: (query, ...args) => db.prepare(query).run(...args).changes,
+        all: (query, ...args) => db.prepare(query).all(...args),
+      },
+      store.clock,
+      fail,
+    )
+  }
   const attempts = new Map()
-  function throttle(req) {
+  function throttle(req, group = '') {
     const at = store.clock()
     for (const [key, bucket] of attempts) if (bucket.until <= at) attempts.delete(key)
-    const key = req.socket.remoteAddress
+    const key = group + req.socket.remoteAddress
     const bucket = attempts.get(key) || { n: 0, until: at + 60 }
     if (bucket.n >= 12 || attempts.size >= 10000)
       fail(429, 'Too many sign-in attempts. Wait one minute.')
@@ -146,6 +159,10 @@ export async function createApp({ store, origin }) {
       const path = url.pathname
       if (!path.startsWith('/api/')) {
         if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'Method not allowed.')
+        if (['/contactus.html', '/privacy.html'].includes(path)) {
+          res.writeHead(302, { Location: path === '/privacy.html' ? '/#privacy' : '/#contact' })
+          return res.end()
+        }
         return await serveFile(url, res, !!store)
       }
       if (!store || !apiPaths.has(path)) fail(404, 'Unknown endpoint.')
@@ -181,13 +198,36 @@ export async function createApp({ store, origin }) {
         }
         const issuer = store.session(secret)
         if (path === '/api/session') return send({ issuer, chain: ledger.info() })
+        if (path === '/api/contact') {
+          throttle(req, 'message:')
+          validateFields(body, ['name', 'email', 'message'])
+          const owner = store.db
+            .prepare('SELECT name FROM issuers ORDER BY rowid LIMIT 1')
+            .get()?.name
+          return send(await hub.contact(body, owner), 201)
+        }
         if (path === '/api/verify') {
           validateFields(body, ['digest'])
           const record = await ledger.verify(parseDigest(body.digest))
+          if (req.headers['x-lookup'] === '1') await hub.track(record?.issuer)
           return send({ record, status: status(record, store.clock()) })
         }
         if (!issuer) fail(401, 'Sign in as an issuer to continue.')
         if (req.headers['x-issuer'] !== issuer) fail(401, 'Issuer session changed. Sign in again.')
+        if (path === '/api/overview') {
+          const totals = store.db
+            .prepare(
+              'SELECT COUNT(*) AS issued, COUNT(CASE WHEN revokedAt>0 THEN 1 END) AS revoked, COUNT(CASE WHEN revokedAt=0 AND expiresAt>0 AND expiresAt<=? THEN 1 END) AS expired FROM documents WHERE issuer=?',
+            )
+            .get(store.clock(), issuer)
+          return send(await hub.overview(issuer, totals))
+        }
+        if (path === '/api/messages')
+          return send(await hub.messages(issuer, number(url.searchParams, 'offset', 0, 100000000)))
+        if (path === '/api/resolve') {
+          validateFields(body, ['id', 'resolved'])
+          return send(await hub.resolve(issuer, body))
+        }
         if (path === '/api/records') {
           validateFields(body, ['digest', 'docType', 'expiresAt', 'cid'])
           return send({ record: await ledger.write('issue', () => store.issue(issuer, body)) }, 201)
