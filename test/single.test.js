@@ -1,28 +1,62 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { assess } from '../src/single.js'
+import { assess, withRegistry, pageCoverage } from '../src/single.js'
 import { inspect } from '../src/inspect.js'
 import { fingerprint } from '../src/model.js'
 import { previousRevision, visuallyChanged } from '../src/revision.js'
 
 const analyze = (...pages) =>
   assess({ format: { kind: 'PDF' }, ai: { pages, total: pages.length } })
-test('one visual clue is insufficient, multiple signals can suggest an edit, neither certifies origin', () => {
-  assert.equal(analyze({ status: 'flag' }).label, 'Inconclusive')
-  assert.equal(analyze({ status: 'clear', layer: { x: 10, y: 60 } }).label, 'Inconclusive')
-  assert.equal(analyze({ status: 'flag', band: true }).label, 'Likely edited')
-  assert.equal(analyze({ status: 'limited' }).label, 'Inconclusive')
-  assert.equal(analyze({ status: 'clear' }).label, 'No edits detected')
-  assert.equal(analyze({ status: 'clear' }).verified, false)
+test('visual clues alone cannot label a certificate edited or genuine, even on every page', () => {
+  for (const page of [
+    { status: 'clear' },
+    { status: 'limited' },
+    { status: 'flag', band: true, qr: true },
+    { status: 'flag', band: true, layer: { x: 10, y: 60 } },
+  ]) {
+    const result = analyze(page, page)
+    assert.equal(result.label, 'Authenticity unconfirmed')
+    assert.match(result.explanation, /No confirmed edits/)
+    assert.equal(result.verified, false)
+    assert.equal(result.tone, 'neutral')
+  }
+})
+test('the optional record check never reuses an earlier verification on a failed or missing lookup', () => {
+  const report = {
+    format: { kind: 'PDF' },
+    comparisons: [],
+    decision: analyze({ status: 'flag', band: true }),
+  }
+  const active = withRegistry(report, 'Active', 'College')
+  assert.equal(active.decision.verified, true)
+  for (const state of ['Expired', 'Revoked', 'Unregistered', 'Unavailable']) {
+    assert.equal(withRegistry(active, state, null).decision.verified, false)
+  }
+  assert.equal(withRegistry(report, 'Active', null).decision.verified, false)
+  assert.equal(
+    withRegistry(
+      { ...report, evidence: { state: 'warning', integrity: 'mismatch' } },
+      'Active',
+      'College',
+    ).decision.verified,
+    false,
+  )
 })
 test('missing, unreadable and incomplete pages cannot give a clean all-pages assessment', () => {
-  assert.equal(analyze({ status: 'clear' }, { status: 'unavailable' }).label, 'Inconclusive')
+  assert.deepEqual(
+    pageCoverage({ total: 3, pages: [{ status: 'clear' }, { status: 'unavailable' }] }),
+    { inspected: 1, complete: false },
+  )
+  assert.equal(analyze({ status: 'clear' }, { status: 'unavailable' }).label, 'Check incomplete')
   assert.equal(
     assess({ format: {}, ai: { total: 8, pages: [{ status: 'clear' }] } }).label,
-    'Inconclusive',
+    'Check incomplete',
   )
-  assert.equal(assess({ format: { kind: 'DOCX' }, tracked: false }).label, 'Inconclusive')
+  assert.equal(
+    assess({ format: { kind: 'DOCX' }, tracked: false }).label,
+    'Authenticity unconfirmed',
+  )
   assert.equal(assess({ format: { kind: 'DOCX' }, tracked: true }).label, 'Tracked edits found')
 })
 test('a single signed PDF distinguishes intact bytes, modified bytes and later data without a reference', async () => {

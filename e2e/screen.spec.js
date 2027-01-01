@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { deflateSync, deflateRawSync, crc32 } from 'node:zlib'
+import QRCode from 'qrcode'
 import { PNG } from 'pngjs'
 
 const sample = 'assets/scan-demo.png'
@@ -79,15 +80,19 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
   const panel = page.locator('#scanReport')
   await expect(panel).toContainText('Texture variation')
   await expect(panel).toContainText('middle right')
-  await expect(page.locator('#verdictTitle')).toHaveText('Likely edited')
+  await expect(page.locator('#verdictTitle')).toHaveText('Authenticity unconfirmed')
+  await expect(panel).toBeHidden()
+  await expect(page.locator('#verdictReason')).toContainText('No confirmed edits')
+  await page.click('.visualDetails > summary')
   await expect(panel.locator('img')).toBeVisible()
+  await page.click('.visualDetails > summary')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   if (process.env.CV_CAPTURE)
     await page.locator('#result').screenshot({ path: '/workspace/scratch/ai-result.png' })
   const download = page.waitForEvent('download')
   await page.click('#saveReport')
   const report = JSON.parse(readFileSync(await (await download).path()))
-  expect(report.verdict.label).toBe('Likely edited')
+  expect(report.verdict.label).toBe('Authenticity unconfirmed')
   expect(report.comparisons).toEqual([])
   expect(report.registryStatus).toBeNull()
   expect(report.verdict.verified).toBe(false)
@@ -96,7 +101,7 @@ test('local AI on an edited scan, clean scan, disabled and unsupported formats',
   expect(JSON.stringify(report).length).toBeLessThan(3000)
   await page.setInputFiles('#file', clean)
   await expect(panel).toContainText('No edit pattern detected')
-  await expect(page.locator('#verdictTitle')).toHaveText('No edits detected')
+  await expect(page.locator('#verdictTitle')).toHaveText('Authenticity unconfirmed')
   await page.click('#issuerMode')
   await page.uncheck('#includeRegistry')
   await page.uncheck('#aiEnabled')
@@ -123,7 +128,7 @@ test('PDF scans run locally, disclose coverage, and distinguish layout from text
   const panel = page.locator('#scanReport')
   await page.setInputFiles('#file', pdfFixture(6))
   await page.click('#submit')
-  await expect(panel).toContainText('5 of 6')
+  await expect(panel).toContainText('6 of 6')
   await expect(panel).toContainText('Texture variation')
   await page.setInputFiles('#file', pdfFixture(1, true))
   await page.click('#submit')
@@ -153,15 +158,15 @@ test('offline HTML includes the AI and a demonstration with no registry requests
   await page.context().setOffline(true)
   await expect(page.locator('#includeRegistry')).not.toBeChecked()
   await page.click('#demoOriginal')
-  await expect(page.locator('#verdictTitle')).toHaveText('No edits detected')
-  await expect(page.locator('#verdictReason')).toContainText('print areas')
+  await expect(page.locator('#verdictTitle')).toHaveText('Unchanged since signing')
+  await expect(page.locator('#verdictReason')).toContainText('embedded signature')
   if (process.env.CV_CAPTURE)
     await page
       .locator('#workspace')
       .screenshot({ path: '/workspace/scratch/cv-verified-original.png' })
   await page.click('#demoScan')
-  await expect(page.locator('#verdictTitle')).toHaveText('Likely edited')
-  await expect(page.locator('#scanReport')).toContainText('Texture variation')
+  await expect(page.locator('#verdictTitle')).toHaveText('Signed content mismatch')
+  await expect(page.locator('#verdictReason')).toContainText('digest')
   if (process.env.CV_CAPTURE)
     await page.locator('#workspace').screenshot({ path: '/workspace/scratch/ai-workspace.png' })
 })
@@ -249,16 +254,26 @@ test('one uploaded PDF checks linked previous saves and the embedded signature w
 }) => {
   await page.goto('/#verify')
   await page.context().setOffline(true)
-  const file = pdfFixture(1)
+  const file = pdfFixture(6)
   const initial = file.buffer.toString('latin1')
   const prev = /startxref\s+(\d+)\s+%%EOF/.exec(initial)[1]
   const drawing = '0 g 20 20 140 100 re f'
+  // Replace only the final page, beyond the old five-page cutoff.
+  const last = /11 0 obj\n(.*?)\nendobj/.exec(initial)[1].replace('4 0 R', '12 0 R')
+  const finalObject = '11 0 obj\n' + last + '\nendobj\n'
   const change =
-    '4 0 obj\n<< /Length ' + drawing.length + ' >>\nstream\n' + drawing + '\nendstream\nendobj\n'
+    finalObject +
+    '12 0 obj\n<< /Length ' +
+    drawing.length +
+    ' >>\nstream\n' +
+    drawing +
+    '\nendstream\nendobj\n'
   const trailer =
-    'xref\n4 1\n' +
+    'xref\n11 2\n' +
     String(initial.length).padStart(10, '0') +
-    ' 00000 n \ntrailer\n<< /Size 7 /Root 1 0 R /Prev ' +
+    ' 00000 n \n' +
+    String(initial.length + finalObject.length).padStart(10, '0') +
+    ' 00000 n \ntrailer\n<< /Size 13 /Root 1 0 R /Prev ' +
     prev +
     ' >>\nstartxref\n' +
     (initial.length + change.length) +
@@ -268,17 +283,17 @@ test('one uploaded PDF checks linked previous saves and the embedded signature w
     buffer: Buffer.from(initial + change + trailer, 'latin1'),
   })
   await expect(page.locator('#verdictTitle')).toHaveText('Changes detected')
-  await expect(page.locator('#verdictReason')).toContainText('Page 1')
+  await expect(page.locator('#verdictReason')).toContainText('Page 6')
   await page.setInputFiles('#file', 'test/fixtures/signed.pdf')
   await expect(page.locator('#verdictTitle')).toHaveText('Unchanged since signing')
   await page.setInputFiles('#file', pdfFixture(6))
-  await expect(page.locator('#localReport')).toContainText('5 of 6 pages inspected')
+  await expect(page.locator('#localReport')).toContainText('6 of 6 pages inspected')
   await page.setInputFiles('#file', {
     name: 'empty.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.from('not a pdf'),
   })
-  await expect(page.locator('#verdictTitle')).toHaveText('Inconclusive')
+  await expect(page.locator('#verdictTitle')).toHaveText('Check incomplete')
 })
 
 function wordFile(tracked) {
@@ -333,9 +348,32 @@ test('Word changes are read locally, untracked text is inconclusive and no docum
   for (const tracked of [true, false]) {
     await page.setInputFiles('#file', wordFile(tracked))
     await expect(page.locator('#verdictTitle')).toHaveText(
-      tracked ? 'Tracked edits found' : 'Inconclusive',
+      tracked ? 'Tracked edits found' : 'Authenticity unconfirmed',
     )
     await expect(page.locator('#result')).not.toContainText('PRIVATE')
     await expect(page.locator('#editability')).toContainText('Editable format')
   }
+})
+
+test('a QR code is a local clue only, without navigating or retaining its contents', async ({
+  page,
+}) => {
+  await page.goto('/#verify')
+  const payload = 'https://example.invalid/PRIVATE123'
+  const requests = []
+  page.on('request', (r) => {
+    if (r.url().includes('example.invalid')) requests.push(r.url())
+  })
+  await page.setInputFiles('#file', {
+    name: 'code.png',
+    mimeType: 'image/png',
+    buffer: await QRCode.toBuffer(payload, { width: 460 }),
+  })
+  await expect(page.locator('#localReport')).toContainText('QR code')
+  await expect(page.locator('#verdictTitle')).toHaveText('Authenticity unconfirmed')
+  await expect(page.locator('#localReport')).not.toContainText('PRIVATE123')
+  const download = page.waitForEvent('download')
+  await page.click('#saveReport')
+  expect(readFileSync(await (await download).path(), 'utf8')).not.toContain('PRIVATE123')
+  expect(requests).toEqual([])
 })

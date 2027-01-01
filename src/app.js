@@ -2,9 +2,9 @@ import { sharedRegistry } from './shared.js'
 import './icons.js'
 import { browserRegistry, walletRegistry, networks } from './registry.js'
 import { screen, attachScreen } from './screen.js'
-import demoScan from '../assets/scan-demo.png'
-import demoOriginal from '../assets/scan-original.png'
-import { inspectSingle } from './single.js'
+import demoScan from '../.artifacts/changed.pdf'
+import demoOriginal from '../test/fixtures/signed.pdf'
+import { inspectSingle, pageCoverage, withRegistry } from './single.js'
 import { verdict, editability } from './verdict.js'
 import { inspect } from './inspect.js'
 import { status, normalize, fingerprint, issuable } from './model.js'
@@ -121,7 +121,7 @@ function scope() {
   if (single)
     text(
       'scopeCopy',
-      'Edit screening only. This cannot prove who issued the document or whether its contents are true.',
+      'Appearance alone cannot verify a certificate. Confirm the issuer independently.',
     )
   show('consent', !!registry.address)
   $('agree').checked = false
@@ -156,12 +156,9 @@ function resetPanel() {
         : 'Choose a file and compare an official copy, issuer fingerprint or verified signer. Without trusted proof, the result is Not verified.',
   )
   if (single) {
-    text('resultTitle', 'Edit check')
+    text('resultTitle', 'Document result')
     text('emptyTitle', 'Ready to check')
-    text(
-      'emptyCopy',
-      'Select one document. The scan starts automatically and shows what the file can tell us about edits.',
-    )
+    text('emptyCopy', 'Choose a document to check for changes, signatures and available history.')
   }
   show('details', false)
   show('empty', true)
@@ -184,7 +181,7 @@ function renderResult(hash, state, description, record, tx, report = null) {
   const data = $('data')
   data.replaceChildren(element('p', description), element('code', hash))
   if (report) {
-    text('resultTitle', single ? 'Edit check' : 'Verification result')
+    text('resultTitle', single ? 'Document result' : 'Verification result')
     const registryStatus =
       report.registryStatus ||
       (['Active', 'Revoked', 'Expired', 'Unregistered'].includes(state) ? state : null)
@@ -330,7 +327,7 @@ function setRoute(next) {
     { verify: 'Quick verify', issue: 'Issuer portal', audit: 'Issuer dashboard' }[route],
   )
   notice()
-  text('title', single ? 'Check a document for edits' : views[route][0])
+  text('title', single ? 'Check a document' : views[route][0])
   text(
     'subtitle',
     single
@@ -460,7 +457,6 @@ function drawScreen(area, ai) {
     element('p', ai.message),
   )
   if (ai.total) {
-    const rest = ai.total - ai.pages.length
     block.append(
       element(
         'p',
@@ -468,8 +464,7 @@ function drawScreen(area, ai) {
           ai.analyzed +
           ' of ' +
           ai.total +
-          (ai.total === 1 ? ' page.' : ' pages.') +
-          (rest ? ' Only the first 5 pages were opened.' : ''),
+          (ai.total === 1 ? ' page.' : ' pages.'),
         'scanCount',
       ),
     )
@@ -479,7 +474,12 @@ function drawScreen(area, ai) {
     const horizontal = spot.x < 34 ? 'left' : spot.x > 66 ? 'right' : 'center'
     return vertical + ' ' + horizontal
   }
-  for (const page of ai.pages) {
+  const notes = ai.pages.filter((p) => p.status !== 'clear' || p.layer)
+  if (notes.length > 10)
+    block.append(
+      element('p', 'Showing the first 10 page notes. Save file checks for the full list.'),
+    )
+  for (const page of notes.slice(0, 10)) {
     const label = 'Page ' + page.page + ' · '
     if (page.status === 'flag') {
       const reason = {
@@ -521,11 +521,51 @@ function drawScreen(area, ai) {
   )
   block.append(note)
   const details = element('details', undefined, 'visualDetails')
-  details.append(element('summary', 'AI screening details'), block)
-  details.open = single && ai.pages.some((p) => p.status === 'flag' || p.layer)
+  details.append(element('summary', 'Visual details · AI screening'), block)
   area.append(details)
 }
+function issuerLookup(area, report, digest) {
+  if (!server || fileInfo.example) return
+  const lookup = element('div', undefined, 'issuerLookup')
+  const button = element(
+    'button',
+    report.registryStatus ? 'Recheck issuer record' : 'Check issuer record',
+    'outline',
+  )
+  button.type = 'button'
+  button.id = 'issuerLookup'
+  const help = element(
+    'p',
+    'Optional. Sends only the file’s SHA-256 fingerprint to this ChainVault registry.',
+  )
+  button.onclick = () =>
+    run(async () => {
+      button.textContent = 'Checking issuer record…'
+      let record, state
+      try {
+        record = await server.find(digest, true)
+        if (
+          record &&
+          (!record.proof?.issue ||
+            record.digest !== digest ||
+            !record.issuer ||
+            !Number.isFinite(server.time()))
+        )
+          throw Error('Invalid record')
+        state = status(record, server.time())
+      } catch {
+        state = 'Unavailable'
+        record = null
+      }
+      const next = withRegistry(report, state, record?.issuer || null)
+      renderResult(digest, next.state, '', null, null, next)
+    })
+  lookup.append(button, help)
+  area.append(lookup)
+}
+
 function drawReport(report, digest, { registryStatus, signedIssuer }) {
+  signedIssuer = report.signedIssuer || signedIssuer
   const area = $('localReport')
   const { state, format, evidence, comparisons } = report
   const decision =
@@ -559,10 +599,38 @@ function drawReport(report, digest, { registryStatus, signedIssuer }) {
   if (single) {
     show('badge', false)
     const ai = report.ai
+    if (registryStatus) {
+      const copy =
+        {
+          Unregistered: 'No match here. The certificate may still be genuine.',
+          Unavailable: 'Lookup failed. Try again or check with the issuer.',
+        }[registryStatus] || registryStatus + ' · ' + signedIssuer
+      line('ChainVault', copy)
+      if (
+        report.localDecision &&
+        report.localDecision !== decision &&
+        report.localDecision.label !== 'Authenticity unconfirmed'
+      )
+        line('File check', report.localDecision.label + '. ' + report.localDecision.explanation)
+    }
+    issuerLookup(area, report, digest)
     if (ai?.total)
       line(
         'Coverage',
-        ai.pages.length + ' of ' + ai.total + (ai.total === 1 ? ' page' : ' pages') + ' inspected',
+        pageCoverage(ai).inspected +
+          ' of ' +
+          ai.total +
+          (ai.total === 1 ? ' page' : ' pages') +
+          ' inspected',
+      )
+    if (ai && !ai.total) line('Coverage', ai.message)
+    const qr = ai?.pages.find((p) => p.qr)
+    if (qr)
+      line(
+        'QR code',
+        'Found on page ' +
+          qr.page +
+          '. Use the issuer’s official verification app. A copied code can appear on another document.',
       )
     if (ai?.revision)
       line(
@@ -676,17 +744,25 @@ async function tryDemo(original) {
   $('includeRegistry').checked = false
   $('aiEnabled').checked = true
   scope()
-  const name = original ? 'ChainVault-original-example.png' : 'ChainVault-edited-example.png'
-  await choose(new File([original ? demoOriginal : demoScan], name, { type: 'image/png' }), true)
+  const name = original ? 'ChainVault-signed.pdf' : 'ChainVault-changed.pdf'
+  await choose(
+    new File([original ? demoOriginal : demoScan], name, { type: 'application/pdf' }),
+    true,
+  )
 }
 async function checkSingle() {
   if (!single || !fileInfo) return
+  text('checking', 'Checking the document on this device…')
   show('checking', true)
   text('badge', 'Checking…')
   text('emptyTitle', 'Checking this file')
   text('emptyCopy', 'Looking for changes in the available document data.')
   try {
-    const report = await inspectSingle(fileInfo)
+    const report = await inspectSingle(fileInfo, (page, total) => {
+      const progress = 'Checking page ' + page + ' of ' + total + '…'
+      text('checking', progress)
+      text('emptyCopy', progress)
+    })
     renderResult(fileInfo.digest, report.state, '', null, null, report)
   } catch (error) {
     resetPanel()

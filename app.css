@@ -1871,3 +1871,14 @@ footer a {
   .examples #demoPair {gap:8px}
   .examples #demoPair button {padding:8px 10px;font-size:.875rem}
 }
+
+#localReport .issuerLookup {
+  margin: 14px 0;
+}
+#localReport .issuerLookup p {
+  font-size: .875rem;
+  margin: 6px 0 0;
+}
+#localReport .issuerLookup button {
+  width: 100%;
+}

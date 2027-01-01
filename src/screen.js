@@ -2,9 +2,16 @@ import model from './scan-model.json' with { type: 'json' }
 
 const failed = 'Could not read this file. Try an unlocked PDF, a JPG or a PNG of the page.'
 const unscanned = (message) => ({ status: 'Unavailable', message, pages: [], model: model.version })
-function scan(bytes, mime, analyze) {
+function scan(bytes, mime, analyze, onProgress) {
   return new Promise((resolve) => {
     let worker, url, timer
+    const partial = { pages: [] }
+    const stop = (message) =>
+      finish(partial.pages.length ? { ...partial, interrupted: true } : unscanned(message))
+    function restartTimer() {
+      clearTimeout(timer)
+      timer = setTimeout(() => stop('The local check timed out. Try a smaller file.'), 20000)
+    }
     function finish(result) {
       clearTimeout(timer)
       worker?.terminate()
@@ -15,15 +22,24 @@ function scan(bytes, mime, analyze) {
       // Replaced with the bundled scanner by scripts/build.js.
       url = URL.createObjectURL(new Blob([__CV_SCAN_WORKER__], { type: 'text/javascript' }))
       worker = new Worker(url, { type: 'module' })
-      timer = setTimeout(() => finish(unscanned('Scan timed out. Try one page at a time.')), 18000)
+      restartTimer()
       worker.onerror = (e) => {
         e.preventDefault()
-        finish(
-          unscanned('The local scanner could not start. Try a current Chrome or Edge browser.'),
-        )
+        stop('The local scanner could not finish. Try a current Chrome or Edge browser.')
       }
       worker.onmessage = ({ data }) => {
-        if (data.type === 'screened') finish(data.result || unscanned(failed))
+        if (data.type === 'progress') {
+          partial.total = data.total
+          restartTimer()
+          onProgress?.(data.page, data.total)
+        } else if (data.type === 'page') {
+          partial.pages.push(data.result)
+          partial.revision = data.revision
+          partial.editableFields = data.editableFields
+        } else if (data.type === 'screened') {
+          if (data.result) finish({ ...partial, ...data.result })
+          else stop(failed)
+        }
       }
       const copy = bytes.slice()
       worker.postMessage({ bytes: copy, mime, analyze }, [copy.buffer])
@@ -80,7 +96,7 @@ function dimensions(bytes, mime) {
   return null
 }
 
-export async function screen(file, format, analyze = true) {
+export async function screen(file, format, analyze = true, onProgress) {
   const mime = format.pdf
     ? 'application/pdf'
     : format.kind === 'PNG'
@@ -98,9 +114,14 @@ export async function screen(file, format, analyze = true) {
     if (dims[0] * dims[1] > 24000000 || Math.max(...dims) > 32767)
       return unscanned('Choose an image under 24 megapixels and 32,768 pixels per side.')
   }
-  const result = await scan(file.bytes, mime, analyze)
+  const result = await scan(file.bytes, mime, analyze, onProgress)
   if (!analyze || result.status) return result
-  return { ...summarize(result), editableFields: result.editableFields, revision: result.revision }
+  return {
+    ...summarize(result),
+    interrupted: result.interrupted,
+    editableFields: result.editableFields,
+    revision: result.revision,
+  }
 }
 
 // A visual finding must not change the document's proof status.

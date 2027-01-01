@@ -1,17 +1,16 @@
 # Local AI edit screening
 
-Open **Quick Verify** or the offline **ChainVault-Check.html**. Choose or drop one file under **Single file**. No comparison file, fingerprint, account or server request is needed to analyze it. The private hosted site still requires its owner’s access. **Try original** and **Try edited copy** each call the same scanner with the selected sample only.
+Open **Quick Verify** or the offline **ChainVault-Check.html**. Choose or drop one file under **Single file**. No comparison file, fingerprint, account or server request is needed to analyze it. The private hosted site still requires its owner’s access. **Try signed PDF** and **Try changed PDF** each call the same scanner with the selected sample only.
 
 ## Reading the single-file result
 
-A file can be fabricated from scratch without leaving edit traces. The result describes observable changes. Only **Issuer verification** checks [independent evidence](file-checks.md).
+A file can be fabricated from scratch without leaving edit traces. The automatic result summarizes the evidence in the file. On a connected site, **Check issuer record** lets you request an exact signed match from that registry. This sends only the SHA-256 fingerprint for the document. Missing or unreachable records cannot establish authenticity. **Issuer verification** offers additional [independent evidence](file-checks.md).
 
-- **No edits detected** means the checked pages had enough print texture or readable PDF layout and no supported edit signals. It cannot exclude an earlier change followed by a fresh export, reprint or rescan.
-- **Likely edited** needs a model flag plus a smoother region between two abrupt changes in paper texture around print. Genuine labels, stamps and compression can resemble edits. A lone model flag or text overlap is **Inconclusive**. The orange outline is approximate.
-- **Changes detected** means a page count or visible rendering differs from a linked previous save inside this PDF. The browser follows the final PDF trailer’s previous cross-reference pointer when supported and renders up to five corresponding pages in memory. It does not display or export the earlier revision. A routine form entry or annotation can cause this finding. Rewritten files may have no linked history.
+- **Authenticity unconfirmed** means the file provides insufficient evidence to confirm origin. Uniform scans, seals, highlights, text overlap and uneven texture all receive the same treatment. No number of image findings can turn this into a verdict of editing.
+- **Check incomplete** means a page or earlier save could not be inspected, the input was unsupported, or a required check failed. The coverage count excludes failed renders. A confirmed difference can still be reported with partial coverage.
+- **Changes detected** means a page count or visible rendering differs from a linked previous save inside this PDF. The browser follows the final PDF trailer’s previous cross-reference pointer when supported and renders corresponding pages one at a time. It does not display or export the earlier revision. A routine form entry or annotation can cause this finding. Rewritten files may have no linked history.
 - **Unchanged since signing** describes a matching embedded PDF signature. A mismatched digest is reported separately from data appended after the signed range. Neither identifies the signer or guarantees that the contents are true.
-- **Tracked edits found** means the Word body retains tracked insertions, deletions or moves. The scanner reads at most 2 MiB of decompressed body XML, without exposing its text. If edits were accepted, tracking was disabled or the body cannot be read, the result is **Inconclusive**.
-- **Inconclusive** also applies to insufficient evidence, incomplete coverage without a decisive finding, and unsupported inputs. The single-file JSON report keeps the assessment separate from proof of authenticity.
+- **Tracked edits found** means the Word body retains tracked insertions, deletions or moves. The scanner reads at most 2 MiB of decompressed body XML, without exposing its text. Accepted or untracked edits can leave no evidence. An unreadable Word body gives **Check incomplete**.
 
 ## Interpreting the screening details
 
@@ -27,16 +26,17 @@ Do not make a decision about a person or reject a document on this result alone.
 
 ## Scope and privacy
 
-- A browser worker runs a bundled gradient-boosted decision tree model locally. PDF.js renders up to the first five PDF pages. Pages use a maximum dimension of 1,550 pixels. The scanner has an 18-second time limit. A file can be up to 25 MB. Individual images are limited to 24 megapixels and 32,767 pixels per side.
-- The model looks for inconsistent background texture around printed fields. It examines 32-pixel windows with a 16-pixel stride and compares each to its neighbors. Features include paper brightness, high-frequency residuals, flat regions and edge density. Two adjacent candidate windows must agree before a page is flagged. The outline marks one approximate area per page. A separate deterministic check looks for different overlapping PDF text runs. No signature, stamp, face or identity is recognized by the model.
+- A browser worker runs a bundled gradient-boosted decision tree model locally. PDF.js attempts every PDF page in sequence. Pages use a maximum dimension of 1,550 pixels. The worker has 20 seconds to start and another 20 seconds for each page before a timeout. A file can be up to 25 MB. Individual images are limited to 24 megapixels and 32,767 pixels per side.
+- The model looks for inconsistent background texture around printed fields. It examines 32-pixel windows with a 16-pixel stride and compares each to its neighbors. Features include paper brightness, high-frequency residuals, flat regions and edge density. Two adjacent candidate windows must agree before a page is flagged. The collapsed panel shows up to ten page notes with at most two outlined previews. The export lists all processed pages. A separate deterministic check looks for different overlapping PDF text runs. No signature, stamp, face or identity is recognized by the model.
 - Only the supported regions are screened. White digital backgrounds, handwriting, photos, compression, rescans, rotated text and nonstandard PDF fonts or encodings can reduce coverage. Text-layer analysis can miss some edits, and legitimate OCR can cause false alarms. For Office files, export the relevant page as a PDF or screenshot. Keep the unmodified file for signature verification.
+- The checker looks for QR codes locally. Only a yes/no indicator leaves the worker. It never follows embedded links. A copied code cannot verify the surrounding document.
 - Code and model are embedded in both builds. The scanner sends no images to a remote service. The preview stays in memory and is excluded from the downloaded JSON. The report includes a file fingerprint, approximate locations and other file-check results. Keep it private. The separate optional registry lookup can send the file hash. Open `/#check` to start with it off.
 
 ## Model and evaluation
 
 CV-Scan-1 uses 54 depth-three boosted trees. The 640 synthetic training pages were generated as 320 clean and edited pairs. They vary simulated noise, lighting, blur, type, compression and the background used to replace one numeric field. The 200 development pages and 200 test pages use distinct random seeds with the **same basic synthetic layout**. No customer documents were used.
 
-The bundled JavaScript model flagged 93 of 100 edited test pages. The highlighted center fell inside the replaced field on 88 of those pages. The model missed 7 edits and flagged 1 of 100 unmodified pages. Requiring the additional boundary check for **Likely edited** gave 85 such findings on the 100 edited pages and 1 on the 100 unmodified pages. These signals can be correlated. The remaining texture flags alone are inconclusive. This measures a narrow simulated task. Real-world performance, multilingual layouts and other forms of fraud have not been validated. No model score represents a probability that a document is fake.
+The bundled JavaScript model flagged 93 of 100 edited test pages. The highlighted center fell inside the replaced field on 88 of those pages. The model missed 7 edits and flagged 1 of 100 unmodified pages. These figures measure a narrow simulated task. Real-world performance, multilingual layouts and other forms of fraud have not been validated. No model score represents a probability that a document is fake.
 
 ## Reproduce
 

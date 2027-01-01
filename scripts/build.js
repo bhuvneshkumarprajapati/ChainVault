@@ -106,6 +106,7 @@ const notices = [
   'aes-js/LICENSE.txt',
   'tslib/LICENSE.txt',
   'qrcode/license',
+  'jsqr/LICENSE',
   'dijkstrajs/LICENSE.md',
 ]
   .map((path) => path + '\n' + readFileSync('node_modules/' + path, 'utf8').trim())
@@ -113,6 +114,13 @@ const notices = [
   .replaceAll('*/', '* /')
   .replace(/[ \t]+$/gm, '')
   .replaceAll('\r', '')
+
+// Use a real test signature and a one-byte edit in the two examples.
+const changed = readFileSync('test/fixtures/signed.pdf')
+const sample = changed.indexOf('Sample 123')
+if (sample < 0) throw Error('Signed example text not found')
+changed[sample + 7] = '9'.charCodeAt(0)
+writeFileSync('.artifacts/changed.pdf', changed)
 
 const scanner = await build({
   entryPoints: ['src/scan-worker.js'],
@@ -125,7 +133,7 @@ const scanner = await build({
   legalComments: 'eof',
 })
 await build({
-  loader: { '.png': 'binary' },
+  loader: { '.pdf': 'binary' },
   define: { __CV_SCAN_WORKER__: JSON.stringify(scanner.outputFiles[0].text) },
   footer: { js: '/* Third-party notices\n' + notices + '\n*/' },
   entryPoints: ['src/app.js'],

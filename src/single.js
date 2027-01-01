@@ -1,12 +1,23 @@
 import { inspect } from './inspect.js'
 import { screen } from './screen.js'
+import { verdict } from './verdict.js'
 import { wordRevisions } from './word.js'
+
+export function pageCoverage(ai) {
+  const inspected = ai.pages.filter((p) => ['clear', 'flag', 'limited'].includes(p.status)).length
+  return {
+    inspected,
+    complete:
+      !ai.interrupted && !!ai.total && inspected === ai.total && ai.pages.length === ai.total,
+  }
+}
 
 // One file in, no registry, comparison, demo key or certificate input.
 // All conclusions describe internal evidence, never the identity of an issuer.
 export function assess({ format, evidence, ai, tracked }) {
   const outcome = (label, tone, explanation) => ({ label, tone, explanation, verified: false })
-  const uncertain = (msg) => outcome('Inconclusive', 'neutral', msg)
+  const uncertain = (msg) => outcome('Authenticity unconfirmed', 'neutral', msg)
+  const incomplete = (msg) => outcome('Check incomplete', 'neutral', msg)
   const changed = (label, msg) => outcome(label, 'warning', msg)
   const pages = ai?.pages || []
   const changedPage = pages.find((p) => p.changed)
@@ -15,14 +26,14 @@ export function assess({ format, evidence, ai, tracked }) {
       'Signed content mismatch',
       'The bytes do not match the digest in the PDF signature. Editing, damage or a malformed signature can cause this.',
     )
-  if (format.warning) return uncertain(format.note)
+  if (format.warning) return incomplete(format.note)
   if (format.kind === 'DOCX') {
     if (tracked)
       return changed(
         'Tracked edits found',
         'The Word document contains recorded insertions, deletions or moves. These may be legitimate revisions.',
       )
-    return uncertain(
+    return (tracked === false ? uncertain : incomplete)(
       tracked === false
         ? 'No tracked edits remain in the Word body. Changes can be accepted or made without tracking.'
         : 'The Word revision history could not be read.',
@@ -46,62 +57,51 @@ export function assess({ format, evidence, ai, tracked }) {
   if (evidence?.integrity === 'intact')
     return outcome(
       'Unchanged since signing',
-      'match',
+      'neutral',
       'The embedded signature matches the covered bytes. Earlier edits, the signer’s identity and the truth of the contents cannot be established here.',
     )
-  if (evidence) return uncertain(evidence.message)
-  if (!ai)
-    return uncertain(
-      'This file type does not supply a supported edit history. Try PDF, JPG, PNG or DOCX.',
+  if (evidence) return incomplete(evidence.message)
+  if (!ai) return incomplete('Try a PDF, JPG, PNG or DOCX to check for signs of changes.')
+  if (ai.status === 'Unavailable') return incomplete(ai.message)
+  if (!pageCoverage(ai).complete || ai.revision?.incomplete)
+    return incomplete(
+      'Some pages or an earlier save could not be checked. The full document remains unverified.',
     )
-  const patch = pages.find((p) => p.status === 'flag' && p.band)
-  if (patch)
-    return changed(
-      'Likely edited',
-      'On page ' +
-        patch.page +
-        ', the paper around printed text has a different texture and two abrupt boundaries. A printed label or scanning artifact can also cause this.',
-    )
-  const clue = pages.find((p) => p.status === 'flag' || p.layer)
-  if (clue)
-    return uncertain(
-      'Page ' +
-        clue.page +
-        (clue.layer
-          ? ' contains overlapping text. OCR can cause this on an unchanged scan.'
-          : ' has uneven texture. This alone is too weak to call it an edit.'),
-    )
-  if (ai.status === 'Unavailable') return uncertain(ai.message)
-  if (ai.revision?.incomplete || pages.some((p) => p.status === 'unavailable'))
-    return uncertain('Some pages or earlier revisions could not be inspected.')
-  if (!pages.length || pages.some((p) => p.status !== 'clear' && !p.textLayout))
-    return uncertain(
-      'Too little print, texture or readable text to assess the file. A clearer scan may help.',
-    )
-  if (pages.length < ai.total)
-    return uncertain(
-      'No edits detected in the first ' +
-        pages.length +
-        ' pages. The remaining ' +
-        (ai.total - pages.length) +
-        ' pages were not screened.',
-    )
-  const detail = pages.every((p) => p.status === 'clear')
-    ? 'The checked print areas look consistent.'
-    : 'No suspicious overlap or retained visual changes were detected in the checked PDF pages.'
-  return outcome(
-    'No edits detected',
-    'match',
-    detail + ' A clean export, rescan or newly fabricated document can also look consistent.',
+
+  // A seal, shading, OCR or compression may generate many correlated visual
+  // signals. Even repeated observations are not proof of a change or origin.
+  return uncertain(
+    'No confirmed edits found. A scan or unsigned file can still be genuine or fabricated. Match the certificate number, name and date on the issuer’s official website.',
   )
 }
 
-export async function inspectSingle(file) {
+// Only called after the shared registry has checked the signature and digest.
+// Preserve the local check when an optional lookup has nothing to add.
+export function withRegistry(report, registryStatus, signedIssuer) {
+  const localDecision = report.localDecision || report.decision
+  const proof = verdict(report, { registryStatus, signedIssuer })
+  const decision =
+    registryStatus === 'Unregistered' || registryStatus === 'Unavailable'
+      ? localDecision
+      : { ...proof, tone: proof.verified ? 'match' : 'warning' }
+  return {
+    ...report,
+    registryStatus,
+    signedIssuer,
+    localDecision,
+    decision,
+    state: decision.label,
+    tone: decision.tone,
+    reason: decision.explanation,
+  }
+}
+
+export async function inspectSingle(file, onProgress) {
   const report = await inspect(file)
   const { format } = report
   if (!format.warning && format.kind === 'DOCX') report.tracked = await wordRevisions(file.bytes)
   if (!format.warning && ['PDF', 'PNG', 'JPEG'].includes(format.kind)) {
-    const { editableFields, ...ai } = await screen(file, format)
+    const { editableFields, ...ai } = await screen(file, format, true, onProgress)
     report.editableFields = !!editableFields
     report.ai = ai
   }

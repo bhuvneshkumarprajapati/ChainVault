@@ -91,11 +91,11 @@
       <div id="singleFields" hidden>
         <div id="checking" role="status" hidden>Checking the document on this device…</div>
         <div class="examples" id="exampleBox">
-          <strong>Try a sample scan</strong>
+          <strong>Try a signed document</strong>
           <p>Each example is checked on its own.</p>
           <div id="demoPair">
-            <button class="text" id="demoOriginal" type="button">Try original</button>
-            <button class="text" id="demoScan" type="button">Try edited copy</button>
+            <button class="text" id="demoOriginal" type="button">Try signed PDF</button>
+            <button class="text" id="demoScan" type="button">Try changed PDF</button>
           </div>
         </div>
       </div>
@@ -106,7 +106,7 @@
             <span>AI edit screening</span>
             <span class="deviceTag">On device</span>
           </label>
-          <p id="scanHint">Optional visual clues for JPG, PNG and the first 5 PDF pages. AI alone cannot verify an original.</p>
+          <p id="scanHint">Optional appearance checks for JPG, PNG and all PDF pages. These observations do not decide authenticity.</p>
 
         </div>
         <div id="originalRow" class="reference">
@@ -207,8 +207,8 @@
     <div class="kicker">Questions</div>
     <h2>Using ChainVault</h2>
     <details><summary>Can I check a document without registering it?</summary><p>Yes. Select one PDF, JPG, PNG or DOCX under Single file. The check runs automatically on this device without an account, registry or reference copy. In Issuer verification you can also compare a trusted file or fingerprint. Supported PDF signatures and detached CMS signatures can be checked locally. A certificate sent with an untrusted document cannot establish the issuer’s identity. For a photo, scan or unsigned file without a reference, use the issuing institution’s official records to confirm it.</p><a href="#check">Check on this device only</a></details>
-    <details><summary>When will I see “Original document verified”?</summary><p>Choose Issuer verification for this separate check. The file must match an active signed record in the shared registry, an issuer reference you trust, or a verified signature with the trusted signer certificate. A matching copy proves only that the bytes agree. Check the issuer independently. “Not verified” can mean evidence is missing, a record has expired or the file differs. Editable fields alone are normal in many forms.</p></details>
-    <details><summary>Can AI tell if a document is genuine?</summary><p>AI compares print and paper texture in neighboring areas. A separate PDF check looks for overlapping text. Scanning, compression and legitimate edits can trigger a warning. A clean result can miss edits and entirely fabricated content. The model was trained on synthetic scans. Check the document number and details on the issuer’s official portal before relying on it.</p></details>
+    <details><summary>When will I see “Original document verified”?</summary><p>On a connected site, select Check issuer record after the local check. For other sources, choose Issuer verification. The file must match an active signed record in the shared registry, an issuer reference you trust, or a verified signature with the trusted signer certificate. A matching copy proves only that the bytes agree. Check the issuer independently. “Not verified” can mean evidence is missing, a record has expired or the file differs. Editable fields alone are normal in many forms.</p></details>
+    <details><summary>Can AI tell if a document is genuine?</summary><p>AI compares print and paper texture in neighboring areas. A separate PDF check looks for overlapping text. Printing, stamps, scanning and compression can all produce these patterns. Visual clues never determine the document result. A clean result can miss edits and entirely fabricated content. The model was trained on synthetic scans. Check the document number and details on the issuer’s official portal before relying on it.</p></details>
     <details><summary>What does an active result mean?</summary><p>The record exists in the selected registry and has not expired or been revoked. A matching fingerprint confirms the file contents. Check the issuer’s identity independently. An unregistered file may simply belong to a different registry.</p></details>
     <details><summary>How can I try the full workflow?</summary><p>Choose Browser demo from the registry menu to practice. Download the sample PDF, select Issue and choose the file. Save the QR receipt and verify the file. Open Audit log to revoke the entry. Browser demo records remain in this browser profile and can be cleared.</p></details>
     <details><summary>Which blockchain does ChainVault use?</summary><p>The shared registry runs a private Ethereum development chain controlled by its operator. Wallet mode supports Sepolia, Polygon Amoy and local Anvil. Each registry has a separate history. Test networks require a compatible wallet and test tokens.</p><a href="#sepolia">Set up Sepolia</a></details>

@@ -162,7 +162,7 @@ test('home, architecture and privacy stay inside the app on mobile', async ({ pa
   await page.click('footer a[href="#privacy"]')
   await expect(page.locator('#privacy')).toHaveAttribute('open', '')
   await page.click('nav a[href="#verify"]')
-  await expect(page.locator('#title')).toHaveText('Check a document for edits')
+  await expect(page.locator('#title')).toHaveText('Check a document')
   await expect(page.locator('#home')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })

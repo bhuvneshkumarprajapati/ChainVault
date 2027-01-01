@@ -1,10 +1,10 @@
 // This worker is built into the app. No document, model or font fetches.
 import 'pdfjs-dist/build/pdf.worker.mjs'
 import { getDocument } from 'pdfjs-dist/build/pdf.mjs'
+import jsQR from 'jsqr'
 import { previousRevision, visuallyChanged } from './revision.js'
 import { scanPixels, overlap } from './scan.js'
 
-const pageLimit = 5
 const maxSide = 1550
 const maxPixels = 24000000
 self.fetch = async () => {
@@ -33,7 +33,7 @@ function surface(width, height) {
   return ctx
 }
 
-async function inspectPage(ctx, page, layer) {
+async function inspectPage(ctx, page, layer, allowPreview = true) {
   const { width: w, height: h } = ctx.canvas
   const data = ctx.getImageData(0, 0, w, h).data
   const gray = new Uint8Array(w * h)
@@ -42,8 +42,14 @@ async function inspectPage(ctx, page, layer) {
     gray[i] = (77 * data[a] + 150 * data[a + 1] + 29 * data[a + 2]) >> 8
   }
   const result = { page, ...scanPixels(gray, w, h), layer }
+  // Never retain the QR payload or follow a link in an untrusted file.
+  try {
+    result.qr = !!jsQR(data, w, h, { inversionAttempts: 'dontInvert' })
+  } catch {
+    /* Decoding is optional. */
+  }
   const spot = result.status === 'flag' ? result : layer
-  if (spot) {
+  if (spot && allowPreview) {
     const scale = Math.min(1, 500 / Math.max(w, h))
     const mini = surface(w * scale, h * scale)
     mini.drawImage(ctx.canvas, 0, 0, mini.canvas.width, mini.canvas.height)
@@ -146,7 +152,9 @@ async function pdf(bytes, analyze) {
       }
     }
     const pages = []
-    for (let n = 1; n <= Math.min(doc.numPages, pageLimit); n++) {
+    let previews = 0
+    for (let n = 1; n <= doc.numPages; n++) {
+      self.postMessage({ type: 'progress', page: n, total: doc.numPages })
       let page
       let layer = null,
         textLayout = false
@@ -167,7 +175,8 @@ async function pdf(bytes, analyze) {
           /* Image analysis can still run without a text layer. */
         }
         await page.render({ canvasContext: ctx, viewport }).promise
-        const result = await inspectPage(ctx, n, layer)
+        const result = await inspectPage(ctx, n, layer, previews < 2)
+        if (result.preview) previews++
         result.textLayout = textLayout
         if (previous) {
           try {
@@ -182,8 +191,10 @@ async function pdf(bytes, analyze) {
       } finally {
         page?.cleanup()
       }
+      // Preserve partial coverage and changes even if a later page hangs.
+      self.postMessage({ type: 'page', result: pages.at(-1), revision, editableFields })
     }
-    return { total: doc.numPages, pages, editableFields, revision }
+    return { total: doc.numPages, editableFields, revision }
   } finally {
     await priorTask?.destroy()
     await task.destroy()

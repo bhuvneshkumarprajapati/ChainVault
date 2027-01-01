@@ -1,6 +1,6 @@
 # ChainVault
 
-Choose one file to check for signs of editing. ChainVault inspects it on your device without registration, reference copies or registry lookups.
+Check one document on your device. No registration, second copy or registry lookup is needed for the automatic check.
 
 **[Live Demo](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/)**
 
@@ -12,17 +12,20 @@ The live demo requires the owner’s account. To run your own registry, [downloa
 
 Open **ChainVault-Check.html** from the [project ZIP](https://github.com/bhuvneshkumarprajapati/ChainVault/archive/refs/heads/main.zip) in a modern browser. This self-contained checker works offline without an account, Node.js or a wallet. If you have access to the private site, [open device-only checks](https://chainvault-bhuvnesh.bhuvnesh-kum-5541.chatgpt.site/#check).
 
-Choose a PDF, JPG, PNG or DOCX up to 25 MB under **Single file**. Selecting or dropping the file starts the check. **Try original** and **Try edited copy** run the identical check on each sample in isolation. The sample name and the other image are never used as evidence.
+Choose a PDF, JPG, PNG or DOCX up to 25 MB under **Single file**. Selecting or dropping the file starts the check. **Try signed PDF** and **Try changed PDF** use one example at a time. The second sample changes one digit after signing. Both run through the same checks as your file.
 
-| Result | What the file shows |
+| Document result | Meaning |
 | --- | --- |
-| No edits detected | The supported checks found no clear signs of editing. A fresh export or a fabricated document can also look consistent. |
-| Likely edited | Unusual texture around printed text coincides with two boundaries in the paper. Inspect the highlighted region. |
-| Changes detected or Tracked edits found | A linked PDF save renders differently, or a Word file retains tracked changes. Legitimate updates are possible. |
-| Unchanged since signing | The embedded PDF signature matches the covered bytes. The signer’s identity and earlier history remain unconfirmed. |
-| Inconclusive | The evidence is incomplete or ambiguous. A weak texture anomaly alone cannot establish an edit. |
+| Authenticity unconfirmed | There is no conclusive evidence of editing or verified origin. A genuine scan and a convincing fabrication can look alike. |
+| Unchanged since signing | The embedded PDF signature matches the covered bytes. Confirm the signer independently. |
+| Signed content mismatch | The covered bytes differ from the signed digest. Ask the issuer about a possible edit or damaged file. |
+| Later data detected | A PDF signature leaves later bytes uncovered. Another save may be legitimate. |
+| Changes detected or Tracked edits found | A linked PDF save renders differently, or Word retains tracked changes. Legitimate updates are possible. |
+| Check incomplete | One or more checks could not finish. Check the reported page coverage and file type. |
 
-PDF screening covers the first five pages. See [method and limitations](docs/ai-screening.md). Single-file screening cannot certify authenticity.
+The scanner attempts every PDF page and shows coverage. Stamps, texture changes, OCR and even repeated visual observations never determine the document result. [How the checks work](docs/ai-screening.md)
+
+On a connected site, **Check issuer record** sends the file fingerprint to that ChainVault registry only when you select it. The file stays on your device. An active signed match verifies the exact file against that record. A missing record leaves origin unconfirmed. For other certificates, match the number, name and date using the issuer’s official website or app.
 
 ## Optional issuer verification
 
@@ -38,7 +41,7 @@ Choose **Issuer verification** to verify against an independent trusted source. 
 | Not verified | No trusted proof, conflicting bytes, a signature or format warning, an inactive record or an unavailable requested registry. Check the reason. A genuine document can also lack proof. |
 | Editable format or editable PDF form | A separate notice describes a format or fillable field. It cannot tell whether the document has been changed. |
 
-Open **AI screening details** to inspect visual clues. The experimental model looks for unusual paper texture on JPG, PNG and the first five PDF pages. A separate PDF check looks for overlapping text. Scanning or compression can cause these findings on genuine documents. AI never grants or cancels verification. See [how the model was tested](docs/ai-screening.md).
+Open **Visual details · AI screening** to inspect visual clues. The experimental model looks for unusual paper texture on JPG, PNG and all PDF pages. A separate PDF check looks for overlapping text. Scanning or compression can cause these findings on genuine documents. AI never grants or cancels verification. See [how the model was tested](docs/ai-screening.md).
 
 File checks and registry status are independent. An unregistered file can match a trusted original. No visual or structural check can prove that a document is genuine. See [supported evidence and limitations](docs/file-checks.md).
 
